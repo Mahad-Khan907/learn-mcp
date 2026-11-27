@@ -65,7 +65,7 @@ Don't introduce another language, host, auth library or database without a maint
 ├── .gitignore                # keeps node_modules, .wrangler and .dev.vars out of forks
 ├── .claude/skills/           # vendored Anthropic mcp-server-dev skills (do not edit)
 ├── assets/                  # README hero images and the Agent Factory Stack diagrams (rendered at 2x from assets/src/*.svg), and step diagrams, all as light and dark PNGs
-├── docs/                     # student guides: agent-factory-stack.md, why-typescript-and-workers.md, workers-vs-cloud-run.md, affordable-agentic-ai.md, costs-and-cleanup.md, ccdv-f-skills-map.md
+├── docs/                     # student guides: fde-hackathon.md (the hackathon announcement), agent-factory-stack.md, why-typescript-and-workers.md, workers-vs-cloud-run.md, affordable-agentic-ai.md, costs-and-cleanup.md, ccdv-f-skills-map.md
 └── step-NN-<name>/           # one folder per step
     └── README.md             # what to build, Claude Code prompts, references (no solution code)
 ```
@@ -148,7 +148,7 @@ If a step's `package.json` defines different scripts, follow that file. When you
 - Set tool annotations correctly (`readOnlyHint`, `destructiveHint`, etc.).
 - Return clear, recoverable errors rather than throwing opaque ones.
 - Ask before anything costly or irreversible. Destructive tools and actions that spend money confirm with the user through elicitation (form mode for a confirmation, URL mode for payment or anything sensitive), using the stateless `input_required` pattern with a `requestState` sealed by HMAC and bound to company, user, tool, arguments and an expiry, plus a plain two-call fallback for clients without elicitation (steps 16 and 20).
-- Follow the 2026-07-28 spec. Don't use what it removed (protocol sessions, the `initialize` handshake) or deprecated (Sampling, Roots, the Logging feature, the HTTP+SSE transport), even when older tutorials show them: use OpenTelemetry for logs and traces, and prefer Client ID Metadata Documents over Dynamic Client Registration. Prompts are still in the spec but rarely used, so teach skills (step 10) for reusable procedures and keep prompts to step 3.
+- Follow the 2026-07-28 spec (the next release is planned for March 2027; when it ships, review the steps against its changelog). Don't use what it removed (protocol sessions, the `initialize` handshake) or deprecated (Sampling, Roots, the Logging feature, the HTTP+SSE transport), even when older tutorials show them: use OpenTelemetry for logs and traces, and prefer Client ID Metadata Documents over Dynamic Client Registration. Prompts are still in the spec but rarely used, so teach skills (step 10) for reusable procedures and keep prompts to step 3.
 - Durable Objects, Queues and Workflows are part of the MCP server: define and bind them in the same Worker that serves `/mcp`, and drive them from MCP tools (and through Tasks from step 14). Never run long work inside a single tool call or keep state in memory. Pick the store or runtime by the job:
   - **Workers KV**: small, read-mostly data that can be up to a minute stale (the notes in steps 2 to 4, config, caches).
   - **D1**: auth data only.
