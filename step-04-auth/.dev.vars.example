@@ -1,0 +1,2 @@
+# Local secrets example (never commit real secrets to git)
+BETTER_AUTH_SECRET=development-secret-for-local-testing-32-chars-min!
