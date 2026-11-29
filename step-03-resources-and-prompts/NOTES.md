@@ -104,3 +104,4 @@ Open `http://localhost:5173` in your browser:
 - Switch to the **Resources** tab: Click **List Resources** and observe `note://{id}` templates.
 - Switch to the **Prompts** tab: Click **List Prompts**, select `summarize_notes`, and test with `tag: "pricing"`.
 - Switch to the **Tools** tab: Test `create_note`, `list_notes`, and `delete_note`.
+
