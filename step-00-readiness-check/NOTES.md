@@ -22,3 +22,4 @@
 | **5. SQL basics** | Passed | Reviewed relational queries, JOINs, foreign keys, and aggregation in book chapter 19. |
 | **6. Keeping secrets safe** | Passed | Confirmed `.dev.vars` is ignored in `.gitignore`, secrets belong in `wrangler secret put` in production, and never commit API keys or connection strings. |
 | **7. Working with Claude in a Claude project** | Passed | Reviewed project instructions, tool permission reviews, human-in-the-loop constraints (never commit/push automatically), and MCP development skills (`build-mcp-server`, `build-mcp-app`, `build-mcpb`). |
+
