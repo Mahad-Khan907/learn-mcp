@@ -68,3 +68,4 @@ Deployed to Cloudflare Workers as `learn-mcp-step-01`.
    - Server URL: `https://learn-mcp-step-01.pp7149862.workers.dev/mcp`
 3. Test Prompt in chat:
    > "Use @Stockroom greet tool to greet Mahad."
+
