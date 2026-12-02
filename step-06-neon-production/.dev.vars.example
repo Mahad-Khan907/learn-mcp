@@ -1,0 +1,3 @@
+# Local secrets example for Step 06 (never commit real secrets to git)
+DATABASE_URL=postgresql://neondb_owner:npg_secret@ep-orange-rain-sample-pooler.us-east-2.aws.neon.tech/neondb?sslmode=require&channel_binding=require
+BETTER_AUTH_SECRET=development-secret-for-local-testing-32-chars-min!
