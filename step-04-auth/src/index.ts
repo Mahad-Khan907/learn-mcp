@@ -2,6 +2,9 @@ import { McpServer, ResourceTemplate } from "@modelcontextprotocol/server";
 import { createMcpHandler } from "agents/mcp/server";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { z } from "zod";
+import { createAccessToken, verifyAccessToken, handleOAuthRoutes } from "./auth";
+
+export { createAccessToken, verifyAccessToken };
 
 export interface Env {
   NOTES: KVNamespace;
@@ -43,108 +46,6 @@ export interface Note {
 export const requestStorage = new AsyncLocalStorage<RequestStore>();
 
 const DEFAULT_SECRET = "learn-mcp-bootcamp-secret-key-32-chars-long!!";
-
-// HMAC-SHA256 Token Helpers using standard Web Crypto API
-async function getCryptoKey(secret: string): Promise<CryptoKey> {
-  const enc = new TextEncoder();
-  return crypto.subtle.importKey(
-    "raw",
-    enc.encode(secret),
-    { name: "HMAC", hash: "SHA-256" },
-    false,
-    ["sign", "verify"]
-  );
-}
-
-function base64UrlEncode(buffer: ArrayBuffer | Uint8Array): string {
-  const bytes = buffer instanceof Uint8Array ? buffer : new Uint8Array(buffer);
-  let binary = "";
-  for (let i = 0; i < bytes.byteLength; i++) {
-    binary += String.fromCharCode(bytes[i]);
-  }
-  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-}
-
-function base64UrlDecode(str: string): Uint8Array {
-  str = str.replace(/-/g, "+").replace(/_/g, "/");
-  while (str.length % 4) {
-    str += "=";
-  }
-  const binary = atob(str);
-  const bytes = new Uint8Array(binary.length);
-  for (let i = 0; i < binary.length; i++) {
-    bytes[i] = binary.charCodeAt(i);
-  }
-  return bytes;
-}
-
-export async function createAccessToken(
-  payload: { userId: string; orgId: string; email: string; name: string },
-  secret: string
-): Promise<string> {
-  const key = await getCryptoKey(secret);
-  const header = { alg: "HS256", typ: "JWT" };
-  const now = Math.floor(Date.now() / 1000);
-  const body = {
-    sub: payload.userId,
-    orgId: payload.orgId,
-    email: payload.email,
-    name: payload.name,
-    iat: now,
-    exp: now + 3600 * 24, // 24 hours
-  };
-
-  const enc = new TextEncoder();
-  const headerB64 = base64UrlEncode(enc.encode(JSON.stringify(header)));
-  const bodyB64 = base64UrlEncode(enc.encode(JSON.stringify(body)));
-  const dataToSign = enc.encode(`${headerB64}.${bodyB64}`);
-  const signature = await crypto.subtle.sign("HMAC", key, dataToSign);
-  const sigB64 = base64UrlEncode(signature);
-
-  return `${headerB64}.${bodyB64}.${sigB64}`;
-}
-
-export async function verifyAccessToken(
-  token: string,
-  secret: string
-): Promise<{ userId: string; orgId: string; email: string; name: string } | null> {
-  try {
-    const parts = token.split(".");
-    if (parts.length !== 3) return null;
-    const [headerB64, bodyB64, sigB64] = parts;
-    const key = await getCryptoKey(secret);
-    const enc = new TextEncoder();
-    const dataToVerify = enc.encode(`${headerB64}.${bodyB64}`);
-    const signature = base64UrlDecode(sigB64);
-
-    const valid = await crypto.subtle.verify("HMAC", key, signature, dataToVerify);
-    if (!valid) return null;
-
-    const bodyJson = new TextDecoder().decode(base64UrlDecode(bodyB64));
-    const body = JSON.parse(bodyJson);
-
-    const now = Math.floor(Date.now() / 1000);
-    if (body.exp && body.exp < now) {
-      return null;
-    }
-
-    return {
-      userId: body.sub,
-      orgId: body.orgId,
-      email: body.email,
-      name: body.name,
-    };
-  } catch {
-    return null;
-  }
-}
-
-// SHA-256 for PKCE S256 verifier checking
-async function sha256Base64Url(str: string): Promise<string> {
-  const enc = new TextEncoder();
-  const digest = await crypto.subtle.digest("SHA-256", enc.encode(str));
-  return base64UrlEncode(digest);
-}
 
 /**
  * Creates an McpServer instance with full tenant-scoped tools, resources, and prompts.
@@ -285,14 +186,14 @@ function createServer() {
           {
             role: "user",
             content: {
-              type: "text",
+              type: "text" as const,
               text: `Please review my customer notes${filterDesc} for company '${store.auth.organization.name}' using the list_notes tool and available note://{id} resources. Provide a structured summary highlighting:\n1. Executive Overview & Themes\n2. Key Customer Requests & Pricing Discussions\n3. Immediate Action Items and Deadlines\n4. Risks or Escalations`,
             },
           },
           {
             role: "assistant",
             content: {
-              type: "text",
+              type: "text" as const,
               text: `I will query your company notes in Stockroom for '${store.auth.organization.name}'${filterDesc} and produce a clear summary.`,
             },
           },
@@ -352,7 +253,7 @@ function createServer() {
         return {
           content: [
             {
-              type: "text",
+              type: "text" as const,
               text: JSON.stringify(
                 {
                   company: store.auth.organization.name,
@@ -369,7 +270,7 @@ function createServer() {
       } catch (err: unknown) {
         const message = err instanceof Error ? err.message : String(err);
         return {
-          content: [{ type: "text", text: `Failed to list notes: ${message}` }],
+          content: [{ type: "text" as const, text: `Failed to list notes: ${message}` }],
           isError: true,
         };
       }
@@ -401,7 +302,7 @@ function createServer() {
           return {
             content: [
               {
-                type: "text",
+                type: "text" as const,
                 text: `Note with ID "${id}" not found in company ${store.auth.organization.name}.`,
               },
             ],
@@ -411,12 +312,12 @@ function createServer() {
 
         const note = JSON.parse(raw) as Note;
         return {
-          content: [{ type: "text", text: JSON.stringify(note, null, 2) }],
+          content: [{ type: "text" as const, text: JSON.stringify(note, null, 2) }],
         };
       } catch (err: unknown) {
         const message = err instanceof Error ? err.message : String(err);
         return {
-          content: [{ type: "text", text: `Failed to get note "${id}": ${message}` }],
+          content: [{ type: "text" as const, text: `Failed to get note "${id}": ${message}` }],
           isError: true,
         };
       }
@@ -476,16 +377,16 @@ function createServer() {
         return {
           content: [
             {
-              type: "text",
+              type: "text" as const,
               text: `Customer note "${title}" created successfully with ID "${noteId}" for ${store.auth.organization.name}.`,
             },
-            { type: "text", text: JSON.stringify(note, null, 2) },
+            { type: "text" as const, text: JSON.stringify(note, null, 2) },
           ],
         };
       } catch (err: unknown) {
         const message = err instanceof Error ? err.message : String(err);
         return {
-          content: [{ type: "text", text: `Failed to create note: ${message}` }],
+          content: [{ type: "text" as const, text: `Failed to create note: ${message}` }],
           isError: true,
         };
       }
@@ -517,7 +418,7 @@ function createServer() {
           return {
             content: [
               {
-                type: "text",
+                type: "text" as const,
                 text: `Note with ID "${id}" does not exist in ${store.auth.organization.name}.`,
               },
             ],
@@ -533,14 +434,14 @@ function createServer() {
 
         return {
           content: [
-            { type: "text", text: `Note "${id}" was permanently deleted.` },
-            { type: "text", text: JSON.stringify({ success: true, deletedId: id }, null, 2) },
+            { type: "text" as const, text: `Note "${id}" was permanently deleted.` },
+            { type: "text" as const, text: JSON.stringify({ success: true, deletedId: id }, null, 2) },
           ],
         };
       } catch (err: unknown) {
         const message = err instanceof Error ? err.message : String(err);
         return {
-          content: [{ type: "text", text: `Failed to delete note "${id}": ${message}` }],
+          content: [{ type: "text" as const, text: `Failed to delete note "${id}": ${message}` }],
           isError: true,
         };
       }
@@ -568,7 +469,7 @@ function createServer() {
         return {
           content: [
             {
-              type: "text",
+              type: "text" as const,
               text: `Unauthorized: Only company admins can list company members. Your current role in ${store.auth.organization.name} is '${store.auth.role}'.`,
             },
           ],
@@ -588,7 +489,7 @@ function createServer() {
         return {
           content: [
             {
-              type: "text",
+              type: "text" as const,
               text: JSON.stringify(
                 {
                   company: store.auth.organization.name,
@@ -606,7 +507,7 @@ function createServer() {
       } catch (err: unknown) {
         const message = err instanceof Error ? err.message : String(err);
         return {
-          content: [{ type: "text", text: `Database error querying company members: ${message}` }],
+          content: [{ type: "text" as const, text: `Database error querying company members: ${message}` }],
           isError: true,
         };
       }
@@ -703,809 +604,11 @@ export default {
       return new Response(null, { status: 204, headers: corsHeaders });
     }
 
-    // =======================================================================
-    // 1. OAUTH DISCOVERY METADATA ENDPOINTS
-    // =======================================================================
-
-    // RFC 9470 / MCP Protected Resource Metadata
-    if (url.pathname === "/.well-known/oauth-protected-resource") {
-      return new Response(
-        JSON.stringify(
-          {
-            resource: `${origin}/mcp`,
-            authorization_servers: [origin],
-            scopes_supported: ["read", "write", "mcp:all", "offline_access"],
-            bearer_methods_supported: ["header"],
-          },
-          null,
-          2
-        ),
-        {
-          headers: { ...corsHeaders, "Content-Type": "application/json" },
-        }
-      );
-    }
-
-    // RFC 8414 Authorization Server Metadata / OIDC Discovery
-    if (
-      url.pathname === "/.well-known/oauth-authorization-server" ||
-      url.pathname === "/.well-known/openid-configuration"
-    ) {
-      return new Response(
-        JSON.stringify(
-          {
-            issuer: origin,
-            authorization_endpoint: `${origin}/oauth/authorize`,
-            token_endpoint: `${origin}/oauth/token`,
-            registration_endpoint: `${origin}/oauth/register`,
-            response_types_supported: ["code"],
-            grant_types_supported: ["authorization_code", "refresh_token"],
-            code_challenge_methods_supported: ["S256"],
-            client_id_metadata_document_supported: true,
-            token_endpoint_auth_methods_supported: ["none", "private_key_jwt", "client_secret_post", "client_secret_basic"],
-            scopes_supported: ["openid", "profile", "email", "mcp:all", "read", "write", "offline_access"],
-          },
-          null,
-          2
-        ),
-        {
-          headers: { ...corsHeaders, "Content-Type": "application/json" },
-        }
-      );
-    }
-
-    // Dynamic Client Registration (DCR fallback)
-    if (url.pathname === "/oauth/register" && request.method === "POST") {
-      try {
-        const body = (await request.json().catch(() => ({}))) as any;
-        const clientId = `client_${crypto.randomUUID()}`;
-        const clientSecret = `secret_${crypto.randomUUID()}`;
-
-        await env.DB.prepare(
-          `INSERT INTO oauthClient (id, clientId, clientSecret, redirectUris, clientName, createdAt) VALUES (?, ?, ?, ?, ?, ?)`
-        )
-          .bind(
-            clientId,
-            clientId,
-            clientSecret,
-            JSON.stringify(body.redirect_uris || []),
-            body.client_name || "MCP Client",
-            Date.now()
-          )
-          .run();
-
-        return new Response(
-          JSON.stringify(
-            {
-              client_id: clientId,
-              client_secret: clientSecret,
-              client_name: body.client_name || "MCP Client",
-              redirect_uris: body.redirect_uris || [],
-              grant_types: ["authorization_code", "refresh_token"],
-              response_types: ["code"],
-              token_endpoint_auth_method: "client_secret_post",
-            },
-            null,
-            2
-          ),
-          { status: 201, headers: { ...corsHeaders, "Content-Type": "application/json" } }
-        );
-      } catch (err: unknown) {
-        const msg = err instanceof Error ? err.message : String(err);
-        return new Response(JSON.stringify({ error: "invalid_client_metadata", error_description: msg }), {
-          status: 400,
-          headers: { ...corsHeaders, "Content-Type": "application/json" },
-        });
-      }
-    }
-
-    // =======================================================================
-    // 2. OAUTH AUTHORIZATION & CONSENT FLOW
-    // =======================================================================
-
-    if (url.pathname === "/oauth/authorize") {
-      const clientId = url.searchParams.get("client_id") || "claude_or_chatgpt";
-      const redirectUri = url.searchParams.get("redirect_uri");
-      const state = url.searchParams.get("state") || "";
-      const codeChallenge = url.searchParams.get("code_challenge") || "";
-      const codeChallengeMethod = url.searchParams.get("code_challenge_method") || "S256";
-
-      // POST: User approved / selected a profile
-      if (request.method === "POST") {
-        const formData = await request.formData();
-        const effectiveClientId = (formData.get("client_id") as string) || clientId;
-        const effectiveRedirectUri = (formData.get("redirect_uri") as string) || redirectUri;
-        const effectiveState = (formData.get("state") as string) || state;
-        const effectiveCodeChallenge = (formData.get("code_challenge") as string) || codeChallenge;
-        const effectiveCodeChallengeMethod = (formData.get("code_challenge_method") as string) || codeChallengeMethod;
-
-        const selectedUser = formData.get("user") as string;
-        const customEmail = formData.get("custom_email") as string;
-        const customName = formData.get("custom_name") as string;
-        const customCompany = formData.get("custom_company") as string;
-        const customRole = (formData.get("custom_role") as string) || "member";
-
-        let userId = "";
-        let orgId = "";
-        let email = "";
-        let name = "";
-        let role: "admin" | "member" = "member";
-
-        await ensureSeedData(env.DB);
-
-        if (selectedUser === "alice") {
-          userId = "usr_alice";
-          orgId = "org_acme";
-          email = "alice@acme.com";
-          name = "Alice Admin";
-          role = "admin";
-        } else if (selectedUser === "bob") {
-          userId = "usr_bob";
-          orgId = "org_acme";
-          email = "bob@acme.com";
-          name = "Bob Sales";
-          role = "member";
-        } else if (selectedUser === "charlie") {
-          userId = "usr_charlie";
-          orgId = "org_beta";
-          email = "charlie@beta.com";
-          name = "Charlie Beta";
-          role = "member";
-        } else if (customEmail && customCompany) {
-          // Dynamic new company & user
-          const now = Date.now();
-          orgId = `org_${crypto.randomUUID().slice(0, 8)}`;
-          userId = `usr_${crypto.randomUUID().slice(0, 8)}`;
-          email = customEmail.trim();
-          name = customName ? customName.trim() : email.split("@")[0];
-          role = customRole === "admin" ? "admin" : "member";
-
-          await env.DB.prepare(
-            `INSERT INTO organization (id, name, slug, createdAt) VALUES (?, ?, ?, ?)`
-          )
-            .bind(orgId, customCompany.trim(), customCompany.toLowerCase().replace(/[^a-z0-9]/g, "-"), now)
-            .run();
-
-          await env.DB.prepare(
-            `INSERT INTO user (id, name, email, emailVerified, createdAt, updatedAt) VALUES (?, ?, ?, 1, ?, ?)`
-          )
-            .bind(userId, name, email, now, now)
-            .run();
-
-          await env.DB.prepare(
-            `INSERT INTO member (id, organizationId, userId, role, createdAt) VALUES (?, ?, ?, ?, ?)`
-          )
-            .bind(`mem_${crypto.randomUUID().slice(0, 8)}`, orgId, userId, role, now)
-            .run();
-        } else {
-          return new Response("Invalid form selection", { status: 400 });
-        }
-
-        // Store authorization code in D1 verification table
-        const code = `code_${crypto.randomUUID()}`;
-        const codeData = JSON.stringify({
-          userId,
-          orgId,
-          email,
-          name,
-          role,
-          clientId: effectiveClientId,
-          redirectUri: effectiveRedirectUri,
-          codeChallenge: effectiveCodeChallenge,
-          codeChallengeMethod: effectiveCodeChallengeMethod,
-        });
-
-        const expiresAt = Date.now() + 10 * 60 * 1000; // 10 minutes
-        await env.DB.prepare(
-          `INSERT INTO verification (id, identifier, value, expiresAt, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?, ?)`
-        )
-          .bind(`ver_${crypto.randomUUID()}`, code, codeData, expiresAt, Date.now(), Date.now())
-          .run();
-
-        // Redirect back to client callback
-        if (effectiveRedirectUri) {
-          const redirectTarget = new URL(effectiveRedirectUri);
-          redirectTarget.searchParams.set("code", code);
-          if (effectiveState) redirectTarget.searchParams.set("state", effectiveState);
-          return Response.redirect(redirectTarget.toString(), 302);
-        }
-
-        return new Response(`Authorization code generated: ${code}`, { status: 200 });
-      }
-
-      // GET: Render attractive authorization consent page
-      await ensureSeedData(env.DB);
-      const isClaude = clientId.toLowerCase().includes("claude");
-      const isChatGPT = clientId.toLowerCase().includes("chatgpt");
-      const clientDisplayName = isClaude
-        ? "Anthropic Claude"
-        : isChatGPT
-        ? "OpenAI ChatGPT"
-        : clientId.startsWith("http")
-        ? new URL(clientId).hostname
-        : clientId;
-
-      const html = `<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
-  <meta http-equiv="Pragma" content="no-cache">
-  <meta http-equiv="Expires" content="0">
-  <title>Authorize • Stockroom Enterprise MCP</title>
-  <style>
-    :root {
-      --bg: #f8fafc;
-      --card-bg: #ffffff;
-      --border: #e2e8f0;
-      --border-hover: #2563eb;
-      --primary: #2563eb;
-      --primary-hover: #1d4ed8;
-      --text-main: #0f172a;
-      --text-muted: #64748b;
-    }
-    * { box-sizing: border-box; margin: 0; padding: 0; }
-    body {
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-      background: radial-gradient(ellipse at 50% -20%, #ffffff 0%, #f1f5f9 65%, #e2e8f0 100%);
-      color: var(--text-main);
-      min-height: 100vh;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      padding: 1.5rem;
-    }
-    .container {
-      max-width: 500px;
-      width: 100%;
-      background: #ffffff;
-      border: 1px solid #e2e8f0;
-      border-radius: 20px;
-      box-shadow: 0 25px 50px -12px rgba(15, 23, 42, 0.08), 0 0 0 1px rgba(0, 0, 0, 0.03);
-      overflow: hidden;
-      animation: fadeIn 0.3s ease-out;
-    }
-    @keyframes fadeIn {
-      from { opacity: 0; transform: translateY(6px); }
-      to { opacity: 1; transform: translateY(0); }
-    }
-    .header {
-      padding: 2.25rem 2rem 1.5rem;
-      border-bottom: 1px solid #f1f5f9;
-      text-align: center;
-      background: linear-gradient(180deg, #ffffff 0%, #fafafa 100%);
-    }
-    .brand-icon {
-      width: 52px;
-      height: 52px;
-      border-radius: 14px;
-      background: linear-gradient(135deg, #2563eb, #3b82f6);
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      box-shadow: 0 8px 18px -4px rgba(37, 99, 235, 0.35);
-      margin-bottom: 0.9rem;
-    }
-    .brand-icon svg { width: 28px; height: 28px; fill: white; }
-    .title {
-      font-size: 1.4rem;
-      font-weight: 700;
-      letter-spacing: -0.02em;
-      color: #0f172a;
-      margin-bottom: 0.25rem;
-    }
-    .subtitle {
-      font-size: 0.88rem;
-      color: #64748b;
-      line-height: 1.4;
-    }
-    .client-card {
-      background: #f8fafc;
-      border: 1px solid #e2e8f0;
-      border-radius: 12px;
-      padding: 0.75rem 1rem;
-      margin: 1.25rem 2rem 0;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 0.75rem;
-    }
-    .client-info {
-      display: flex;
-      align-items: center;
-      gap: 0.5rem;
-      font-size: 0.88rem;
-      font-weight: 600;
-      color: #334155;
-    }
-    .client-badge {
-      background: #ffffff;
-      color: #1d4ed8;
-      border: 1px solid #bfdbfe;
-      font-size: 0.72rem;
-      font-weight: 700;
-      padding: 0.25rem 0.65rem;
-      border-radius: 6px;
-      text-transform: uppercase;
-      letter-spacing: 0.05em;
-    }
-    .body {
-      padding: 1.75rem 2rem 2.25rem;
-    }
-    .section-label {
-      font-size: 0.78rem;
-      font-weight: 700;
-      text-transform: uppercase;
-      letter-spacing: 0.06em;
-      color: #64748b;
-      margin-bottom: 0.85rem;
-    }
-    .option-group {
-      display: flex;
-      flex-direction: column;
-      gap: 0.65rem;
-      margin-bottom: 1.25rem;
-    }
-    .option-card {
-      position: relative;
-      background: #ffffff;
-      border: 1.5px solid #e2e8f0;
-      border-radius: 12px;
-      padding: 0.85rem 1rem;
-      display: flex;
-      align-items: center;
-      gap: 0.85rem;
-      cursor: pointer;
-      transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
-    }
-    .option-card:hover {
-      border-color: #93c5fd;
-      background: #fcfcfd;
-      transform: translateY(-1px);
-      box-shadow: 0 4px 12px rgba(15, 23, 42, 0.04);
-    }
-    .option-card:has(input[type="radio"]:checked) {
-      border-color: #2563eb;
-      background: #f8faff;
-      box-shadow: 0 4px 14px rgba(37, 99, 235, 0.08);
-    }
-    .option-card input[type="radio"] {
-      appearance: none;
-      width: 18px;
-      height: 18px;
-      border: 2px solid #cbd5e1;
-      border-radius: 50%;
-      outline: none;
-      cursor: pointer;
-      display: grid;
-      place-content: center;
-      transition: all 0.2s;
-      flex-shrink: 0;
-    }
-    .option-card input[type="radio"]::before {
-      content: "";
-      width: 8px;
-      height: 8px;
-      border-radius: 50%;
-      background: #2563eb;
-      transform: scale(0);
-      transition: 0.15s transform ease-in-out;
-    }
-    .option-card input[type="radio"]:checked {
-      border-color: #2563eb;
-    }
-    .option-card input[type="radio"]:checked::before {
-      transform: scale(1);
-    }
-    .avatar {
-      width: 38px;
-      height: 38px;
-      border-radius: 10px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      font-weight: 700;
-      font-size: 0.82rem;
-      color: white;
-      flex-shrink: 0;
-      box-shadow: 0 4px 8px rgba(0, 0, 0, 0.06);
-    }
-    .av-alice { background: linear-gradient(135deg, #2563eb, #1d4ed8); }
-    .av-bob { background: linear-gradient(135deg, #10b981, #059669); }
-    .av-charlie { background: linear-gradient(135deg, #8b5cf6, #6d28d9); }
-    .user-info { flex: 1; }
-    .user-name-row {
-      display: flex;
-      align-items: center;
-      gap: 0.5rem;
-      margin-bottom: 0.15rem;
-    }
-    .user-name {
-      font-size: 0.92rem;
-      font-weight: 600;
-      color: #0f172a;
-    }
-    .badge {
-      font-size: 0.65rem;
-      font-weight: 800;
-      letter-spacing: 0.05em;
-      text-transform: uppercase;
-      padding: 0.15rem 0.5rem;
-      border-radius: 4px;
-    }
-    .badge-admin { background: #eff6ff; color: #1d4ed8; border: 1px solid #bfdbfe; }
-    .badge-member { background: #f0fdf4; color: #15803d; border: 1px solid #bbf7d0; }
-    .user-company {
-      font-size: 0.78rem;
-      color: #64748b;
-    }
-    .custom-box {
-      background: #fafafa;
-      border: 1px dashed #cbd5e1;
-      border-radius: 12px;
-      padding: 0.85rem 1rem;
-      margin-bottom: 1.5rem;
-      transition: all 0.2s;
-    }
-    .custom-box summary {
-      font-size: 0.85rem;
-      font-weight: 600;
-      color: #2563eb;
-      cursor: pointer;
-      user-select: none;
-      outline: none;
-    }
-    .custom-box summary:hover { text-decoration: underline; }
-    .custom-fields {
-      margin-top: 0.85rem;
-      display: flex;
-      flex-direction: column;
-      gap: 0.5rem;
-    }
-    .input-field {
-      width: 100%;
-      background: #ffffff;
-      border: 1px solid #cbd5e1;
-      color: #0f172a;
-      padding: 0.65rem 0.85rem;
-      border-radius: 8px;
-      font-size: 0.88rem;
-      font-family: inherit;
-      transition: border-color 0.2s, box-shadow 0.2s;
-    }
-    .input-field:focus {
-      outline: none;
-      border-color: #2563eb;
-      box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
-    }
-    .btn-submit {
-      width: 100%;
-      background: linear-gradient(135deg, #2563eb, #1d4ed8);
-      color: white;
-      border: none;
-      padding: 0.85rem 1.25rem;
-      border-radius: 10px;
-      font-size: 0.95rem;
-      font-weight: 700;
-      cursor: pointer;
-      box-shadow: 0 8px 18px -4px rgba(37, 99, 235, 0.35);
-      transition: all 0.2s;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      gap: 0.5rem;
-    }
-    .btn-submit:hover {
-      background: linear-gradient(135deg, #1d4ed8, #1e40af);
-      box-shadow: 0 10px 22px -4px rgba(37, 99, 235, 0.45);
-      transform: translateY(-1px);
-    }
-    .btn-submit:active { transform: translateY(0); }
-    .footer {
-      margin-top: 1.25rem;
-      text-align: center;
-      font-size: 0.76rem;
-      color: #94a3b8;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      gap: 0.35rem;
-    }
-    .footer svg { width: 14px; height: 14px; fill: #94a3b8; }
-  </style>
-</head>
-<body>
-  <div class="container">
-    <div class="header">
-      <div class="brand-icon">
-        <svg viewBox="0 0 24 24"><path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/></svg>
-      </div>
-      <h1 class="title">Stockroom Enterprise</h1>
-      <p class="subtitle">Multi-Tenant Model Context Protocol (MCP) Server</p>
-    </div>
-
-    <div class="client-card">
-      <div class="client-info">
-        <svg style="width: 18px; height: 18px; fill: #2563eb;" viewBox="0 0 24 24"><path d="M12 1L3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5l-9-4zm0 10.99h7c-.53 4.12-3.28 7.79-7 8.94V12H5V6.3l7-3.11v8.8z"/></svg>
-        <span>Connecting Client:</span>
-      </div>
-      <span class="client-badge">${clientDisplayName}</span>
-    </div>
-
-    <div class="body">
-      <form method="POST">
-        <input type="hidden" name="client_id" value="${clientId}">
-        <input type="hidden" name="redirect_uri" value="${redirectUri || ""}">
-        <input type="hidden" name="state" value="${state || ""}">
-        <input type="hidden" name="code_challenge" value="${codeChallenge || ""}">
-        <input type="hidden" name="code_challenge_method" value="${codeChallengeMethod || ""}">
-
-        <div class="section-label">Select Tenant Identity</div>
-
-        <div class="option-group">
-          <!-- Alice Admin -->
-          <label class="option-card">
-            <input type="radio" name="user" value="alice" checked>
-            <div class="avatar av-alice">AA</div>
-            <div class="user-info">
-              <div class="user-name-row">
-                <span class="user-name">Alice Admin</span>
-                <span class="badge badge-admin">Admin</span>
-              </div>
-              <div class="user-company">Acme Corporation (org_acme)</div>
-            </div>
-          </label>
-
-          <!-- Bob Sales -->
-          <label class="option-card">
-            <input type="radio" name="user" value="bob">
-            <div class="avatar av-bob">BS</div>
-            <div class="user-info">
-              <div class="user-name-row">
-                <span class="user-name">Bob Sales</span>
-                <span class="badge badge-member">Member</span>
-              </div>
-              <div class="user-company">Acme Corporation (org_acme)</div>
-            </div>
-          </label>
-
-          <!-- Charlie Beta -->
-          <label class="option-card">
-            <input type="radio" name="user" value="charlie">
-            <div class="avatar av-charlie">CB</div>
-            <div class="user-info">
-              <div class="user-name-row">
-                <span class="user-name">Charlie Beta</span>
-                <span class="badge badge-member">Member</span>
-              </div>
-              <div class="user-company">Beta Industries (org_beta • Separate Tenant)</div>
-            </div>
-          </label>
-        </div>
-
-        <!-- Custom Tenant Creation -->
-        <details class="custom-box">
-          <summary>+ Register new company tenant</summary>
-          <div class="custom-fields">
-            <input type="text" name="custom_company" class="input-field" placeholder="Company Name (e.g. Zenith Corp)">
-            <input type="email" name="custom_email" class="input-field" placeholder="Work Email (e.g. dave@zenith.com)">
-            <input type="text" name="custom_name" class="input-field" placeholder="Full Name (optional)">
-            <select name="custom_role" class="input-field">
-              <option value="admin">Role: Company Admin</option>
-              <option value="member" selected>Role: Company Member</option>
-            </select>
-          </div>
-        </details>
-
-        <button type="submit" class="btn-submit">
-          <span>Authorize and Connect</span>
-          <svg style="width: 18px; height: 18px; fill: white;" viewBox="0 0 24 24"><path d="M5 13h11.86l-5.43 5.43 1.42 1.42L21.14 12l-8.29-8.29-1.42 1.42L16.86 11H5v2z"/></svg>
-        </button>
-
-        <div class="footer">
-          <svg viewBox="0 0 24 24"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-1 14h2v2h-2v-2zm0-10h2v8h-2V6z"/></svg>
-          <span>End-to-End Tenant Isolation • Better Auth & Cloudflare D1</span>
-        </div>
-      </form>
-    </div>
-  </div>
-</body>
-</html>`;
-
-      return new Response(html, {
-        headers: {
-          ...corsHeaders,
-          "Content-Type": "text/html; charset=utf-8",
-          "Cache-Control": "no-store, no-cache, must-revalidate",
-        },
-      });
-    }
-
-    // POST /oauth/token: Token Exchange & Refresh
-    if (url.pathname === "/oauth/token" && request.method === "POST") {
-      try {
-        let code = "";
-        let codeVerifier = "";
-        let grantType = "authorization_code";
-        let refreshTokenParam = "";
-
-        const contentType = request.headers.get("content-type") || "";
-        const bodyText = await request.text();
-
-        // Support application/x-www-form-urlencoded, application/json, and query params
-        if (contentType.includes("application/x-www-form-urlencoded")) {
-          const params = new URLSearchParams(bodyText);
-          code = params.get("code") || url.searchParams.get("code") || "";
-          codeVerifier = params.get("code_verifier") || url.searchParams.get("code_verifier") || "";
-          grantType = params.get("grant_type") || url.searchParams.get("grant_type") || "authorization_code";
-          refreshTokenParam = params.get("refresh_token") || url.searchParams.get("refresh_token") || "";
-        } else {
-          try {
-            const json = JSON.parse(bodyText);
-            code = json.code || url.searchParams.get("code") || "";
-            codeVerifier = json.code_verifier || url.searchParams.get("code_verifier") || "";
-            grantType = json.grant_type || url.searchParams.get("grant_type") || "authorization_code";
-            refreshTokenParam = json.refresh_token || url.searchParams.get("refresh_token") || "";
-          } catch {
-            const params = new URLSearchParams(bodyText);
-            code = params.get("code") || url.searchParams.get("code") || "";
-            codeVerifier = params.get("code_verifier") || url.searchParams.get("code_verifier") || "";
-            grantType = params.get("grant_type") || url.searchParams.get("grant_type") || "authorization_code";
-            refreshTokenParam = params.get("refresh_token") || url.searchParams.get("refresh_token") || "";
-          }
-        }
-
-        // Support refresh_token grant
-        if (grantType === "refresh_token" || (!code && refreshTokenParam)) {
-          let userId = "usr_alice";
-          let orgId = "org_acme";
-          let email = "alice@acme.com";
-          let name = "Alice Admin";
-
-          if (refreshTokenParam) {
-            const stored = await env.DB.prepare(`SELECT value FROM verification WHERE identifier = ?`)
-              .bind(refreshTokenParam)
-              .first<{ value: string }>();
-            if (stored) {
-              try {
-                const parsed = JSON.parse(stored.value);
-                userId = parsed.userId || userId;
-                orgId = parsed.orgId || orgId;
-                email = parsed.email || email;
-                name = parsed.name || name;
-              } catch {}
-            }
-          }
-
-          const accessToken = await createAccessToken({ userId, orgId, email, name }, secret);
-          const newRefreshToken = `ref_${crypto.randomUUID()}`;
-
-          await env.DB.prepare(
-            `INSERT INTO verification (id, identifier, value, expiresAt, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?, ?)`
-          )
-            .bind(
-              `ver_${crypto.randomUUID()}`,
-              newRefreshToken,
-              JSON.stringify({ userId, orgId, email, name }),
-              Date.now() + 30 * 24 * 3600 * 1000,
-              Date.now(),
-              Date.now()
-            )
-            .run();
-
-          return new Response(
-            JSON.stringify({
-              access_token: accessToken,
-              token_type: "Bearer",
-              expires_in: 86400,
-              refresh_token: newRefreshToken,
-              scope: "openid profile email mcp:all offline_access",
-            }),
-            {
-              headers: {
-                ...corsHeaders,
-                "Content-Type": "application/json",
-                "Cache-Control": "no-store",
-              },
-            }
-          );
-        }
-
-        if (!code) {
-          return new Response(JSON.stringify({ error: "invalid_request", error_description: "Missing code" }), {
-            status: 400,
-            headers: { ...corsHeaders, "Content-Type": "application/json" },
-          });
-        }
-
-        // Lookup authorization code in D1 verification table
-        const row = await env.DB.prepare(
-          `SELECT value, expiresAt FROM verification WHERE identifier = ?`
-        )
-          .bind(code)
-          .first<{ value: string; expiresAt: number }>();
-
-        if (!row) {
-          return new Response(JSON.stringify({ error: "invalid_grant", error_description: "Invalid or expired authorization code" }), {
-            status: 400,
-            headers: { ...corsHeaders, "Content-Type": "application/json" },
-          });
-        }
-
-        if (row.expiresAt < Date.now()) {
-          await env.DB.prepare(`DELETE FROM verification WHERE identifier = ?`).bind(code).run();
-          return new Response(JSON.stringify({ error: "invalid_grant", error_description: "Authorization code has expired" }), {
-            status: 400,
-            headers: { ...corsHeaders, "Content-Type": "application/json" },
-          });
-        }
-
-        const data = JSON.parse(row.value);
-
-        // Verify PKCE S256 challenge if one was provided
-        if (data.codeChallenge && codeVerifier) {
-          const computed = await sha256Base64Url(codeVerifier);
-          if (computed !== data.codeChallenge) {
-            return new Response(JSON.stringify({ error: "invalid_grant", error_description: "PKCE verification failed" }), {
-              status: 400,
-              headers: { ...corsHeaders, "Content-Type": "application/json" },
-            });
-          }
-        }
-
-        // Delete used code (one-time use)
-        await env.DB.prepare(`DELETE FROM verification WHERE identifier = ?`).bind(code).run();
-
-        // Issue access token signed with secret
-        const accessToken = await createAccessToken(
-          {
-            userId: data.userId,
-            orgId: data.orgId,
-            email: data.email,
-            name: data.name,
-          },
-          secret
-        );
-
-        const newRefreshToken = `ref_${crypto.randomUUID()}`;
-        await env.DB.prepare(
-          `INSERT INTO verification (id, identifier, value, expiresAt, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?, ?)`
-        )
-          .bind(
-            `ver_${crypto.randomUUID()}`,
-            newRefreshToken,
-            JSON.stringify({ userId: data.userId, orgId: data.orgId, email: data.email, name: data.name }),
-            Date.now() + 30 * 24 * 3600 * 1000,
-            Date.now(),
-            Date.now()
-          )
-          .run();
-
-        return new Response(
-          JSON.stringify({
-            access_token: accessToken,
-            token_type: "Bearer",
-            expires_in: 86400,
-            refresh_token: newRefreshToken,
-            scope: "openid profile email mcp:all offline_access",
-          }),
-          {
-            headers: {
-              ...corsHeaders,
-              "Content-Type": "application/json",
-              "Cache-Control": "no-store",
-            },
-          }
-        );
-      } catch (err: unknown) {
-        const msg = err instanceof Error ? err.message : String(err);
-        return new Response(JSON.stringify({ error: "server_error", error_description: msg }), {
-          status: 500,
-          headers: { ...corsHeaders, "Content-Type": "application/json" },
-        });
-      }
-    }
+    const authRes = await handleOAuthRoutes(request, env.DB, secret, origin, corsHeaders, {
+      stepLabel: "Step 04 · Better Auth & D1 Multi-Tenancy",
+      footerText: "Stockroom Enterprise · Step 04 OAuth 2.1 + PKCE",
+    });
+    if (authRes) return authRes;
 
     // =======================================================================
     // 3. MCP ENDPOINT WITH MANDATORY OAUTH AUTHENTICATION
