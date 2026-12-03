@@ -1,0 +1,2 @@
+DATABASE_URL="postgresql://neondb_owner:your_password@ep-your-endpoint-pooler.us-east-2.aws.neon.tech/neondb?sslmode=require"
+BETTER_AUTH_SECRET="your-32-char-random-secret-here-replace-me"

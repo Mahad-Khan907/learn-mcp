@@ -1,0 +1,84 @@
+[
+  {
+    "id": "acme-q1",
+    "org_id": "org_acme",
+    "query": "Can I give a 15% discount to a new customer?",
+    "expected_document_id": "discount-policy.md",
+    "expected_line": 2
+  },
+  {
+    "id": "acme-q2",
+    "org_id": "org_acme",
+    "query": "What is the standard volume discount limit?",
+    "expected_document_id": "discount-policy.md",
+    "expected_line": 1
+  },
+  {
+    "id": "acme-q3",
+    "org_id": "org_acme",
+    "query": "What is our returns rule for opened items?",
+    "expected_document_id": "returns-policy.md",
+    "expected_line": 2
+  },
+  {
+    "id": "acme-q4",
+    "org_id": "org_acme",
+    "query": "Can a customer return custom-configured hardware?",
+    "expected_document_id": "returns-policy.md",
+    "expected_line": 3
+  },
+  {
+    "id": "acme-q5",
+    "org_id": "org_acme",
+    "query": "What payment terms do we offer verified business accounts?",
+    "expected_document_id": "credit-terms.md",
+    "expected_line": 1
+  },
+  {
+    "id": "acme-q6-abstain",
+    "org_id": "org_acme",
+    "query": "What is the company dress code for Friday office lunches?",
+    "expected_abstain": true
+  },
+  {
+    "id": "beta-q1",
+    "org_id": "org_beta",
+    "query": "What is the maximum discount for a new customer?",
+    "expected_document_id": "discount-policy.md",
+    "expected_line": 1
+  },
+  {
+    "id": "beta-q2",
+    "org_id": "org_beta",
+    "query": "Do annual enterprise contracts get a year-end rebate?",
+    "expected_document_id": "discount-policy.md",
+    "expected_line": 2
+  },
+  {
+    "id": "beta-q3",
+    "org_id": "org_beta",
+    "query": "Can opened sterile or cold-chain items be returned?",
+    "expected_document_id": "returns-policy.md",
+    "expected_line": 2
+  },
+  {
+    "id": "beta-q4",
+    "org_id": "org_beta",
+    "query": "How many days do customers have to request an RMA?",
+    "expected_document_id": "returns-policy.md",
+    "expected_line": 1
+  },
+  {
+    "id": "beta-q5",
+    "org_id": "org_beta",
+    "query": "What are the payment terms for new accounts vs 2-year partners?",
+    "expected_document_id": "credit-terms.md",
+    "expected_line": 1
+  },
+  {
+    "id": "beta-q6-abstain",
+    "org_id": "org_beta",
+    "query": "Who won the World Cup soccer final in 2022?",
+    "expected_abstain": true
+  }
+]
