@@ -244,7 +244,7 @@ describe("D1-backed Sign Up, Sign In, Session Caching & OAuth Flow", () => {
     const unauthHtml = await unauthRes.text();
     expect(unauthHtml).toContain("Sign In");
     expect(unauthHtml).toContain("Create Account");
-    expect(unauthHtml).toContain("Demo Accounts");
+    expect(unauthHtml).not.toContain("Demo Accounts");
 
     // 2. POST /oauth/signup -> creates user, personal organization, member, account, session + cookie
     const signupBody = new URLSearchParams(authParams);

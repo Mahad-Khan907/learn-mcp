@@ -737,7 +737,14 @@ export default {
     if (authRes) return authRes;
 
     const isMcpPath =
-      url.pathname === "/mcp" || url.pathname === "/mcp/" || url.pathname === "/sse" || url.pathname === "/message";
+      url.pathname === "/mcp" ||
+      url.pathname === "/mcp/" ||
+      url.pathname === "/sse" ||
+      url.pathname === "/message" ||
+      (url.pathname === "/" &&
+        (request.method === "POST" ||
+          request.headers.get("accept")?.includes("text/event-stream") ||
+          request.headers.has("authorization")));
 
     if (isMcpPath) {
       const authHeader = request.headers.get("Authorization");
@@ -774,7 +781,11 @@ export default {
       }
 
       return requestStorage.run({ env, tenant }, async () => {
-        const response = await mcpHandler(request, env, ctx);
+        const mcpRequest =
+          url.pathname === "/"
+            ? new Request(`${origin}/mcp${url.search}`, request)
+            : request;
+        const response = await mcpHandler(mcpRequest, env, ctx);
         const newHeaders = new Headers(response.headers);
         Object.entries(corsHeaders).forEach(([k, v]) => newHeaders.set(k, v));
         return new Response(response.body, { status: response.status, statusText: response.statusText, headers: newHeaders });

@@ -455,16 +455,6 @@ function renderSignInSignUpPage(
       width: 100%; background: linear-gradient(135deg, #2563eb, #1d4ed8); color: white; border: none;
       padding: 0.82rem 1.25rem; border-radius: 10px; font-size: 0.95rem; font-weight: 700; cursor: pointer; margin-top: 0.35rem;
     }
-    .demo-box {
-      margin-top: 1.25rem; background: #f8fafc; border: 1px dashed #cbd5e1; border-radius: 12px; padding: 0.8rem 1rem;
-    }
-    .demo-box summary { font-size: 0.84rem; font-weight: 600; color: #2563eb; cursor: pointer; }
-    .demo-grid { display: flex; flex-direction: column; gap: 0.5rem; margin-top: 0.75rem; }
-    .demo-btn {
-      width: 100%; text-align: left; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 8px;
-      padding: 0.55rem 0.8rem; font-size: 0.82rem; color: #0f172a; cursor: pointer; display: flex; justify-content: space-between;
-    }
-    .demo-btn:hover { border-color: #2563eb; background: #f8faff; }
     .footer { margin-top: 1.25rem; text-align: center; font-size: 0.76rem; color: #94a3b8; }
     .hidden { display: none; }
   </style>
@@ -520,27 +510,6 @@ function renderSignInSignUpPage(
         </div>
         <button type="submit" class="btn-submit">Create Account &amp; Continue</button>
       </form>
-
-      <details class="demo-box">
-        <summary>Demo Accounts (Quick Sign-In)</summary>
-        <div class="demo-grid">
-          <form method="POST" action="/oauth/signin">
-            ${hiddenInputs}
-            <input type="hidden" name="demo_user" value="alice">
-            <button type="submit" class="demo-btn"><span><strong>Alice Admin</strong> • Acme Corp</span><span style="color:#1d4ed8;font-weight:600;">Admin</span></button>
-          </form>
-          <form method="POST" action="/oauth/signin">
-            ${hiddenInputs}
-            <input type="hidden" name="demo_user" value="bob">
-            <button type="submit" class="demo-btn"><span><strong>Bob Sales</strong> • Acme Corp</span><span style="color:#15803d;font-weight:600;">Member</span></button>
-          </form>
-          <form method="POST" action="/oauth/signin">
-            ${hiddenInputs}
-            <input type="hidden" name="demo_user" value="charlie">
-            <button type="submit" class="demo-btn"><span><strong>Charlie Beta</strong> • Beta Industries</span><span style="color:#6d28d9;font-weight:600;">Enterprise</span></button>
-          </form>
-        </div>
-      </details>
       <div class="footer">${escapeHtml(options.footerText)}</div>
     </div>
   </div>
