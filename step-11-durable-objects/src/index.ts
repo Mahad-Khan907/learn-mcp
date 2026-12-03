@@ -1,0 +1,997 @@
+import { McpServer } from "@modelcontextprotocol/server";
+import { createMcpHandler } from "agents/mcp/server";
+import { AsyncLocalStorage } from "node:async_hooks";
+import { z } from "zod";
+import { handleOAuthRoutes, invokeMcpWithCompat, isMcpRequestPath } from "./auth";
+import { embed, toPgVector, type EmbedEnv } from "./embeddings";
+import { companyPlaybookUri, createTenantSkillsExtension, listTenantSkills, readTenantSkill } from "./skills";
+import {
+  resolveTenantContext,
+  tenantKey,
+  tenantObjectName,
+  withTenantDb,
+  type TenantContext,
+  type TenantEnv,
+  type TokenClaims,
+} from "./tenant";
+import { UserState } from "./user-state";
+import { ORDERS_TABLE_HTML, SALES_CHART_HTML, ORDER_FORM_HTML } from "./widgets/generated";
+
+export { UserState };
+
+export const RESOURCE_MIME_TYPE = "text/html;profile=mcp-app";
+
+export const UI_URIS = {
+  ordersTable: "ui://widgets/orders-table.html",
+  salesChart: "ui://widgets/sales-chart.html",
+  orderForm: "ui://widgets/order-form.html",
+} as const;
+
+export interface Env extends TenantEnv, EmbedEnv {
+  DB: D1Database;
+  SETTINGS_KV?: KVNamespace;
+  USER_STATE?: DurableObjectNamespace<UserState>;
+  AI?: Ai;
+  USE_TEST_EMBEDDER?: string;
+  DATABASE_URL: string;
+  ENTERPRISE_DATABASE_URL?: string;
+  BETTER_AUTH_SECRET?: string;
+  BETTER_AUTH_URL?: string;
+  HYPERDRIVE?: { connectionString: string };
+  HYPERDRIVE_ENTERPRISE?: { connectionString: string };
+}
+
+export interface RequestStore {
+  env: Env;
+  tenant: TenantContext;
+}
+
+export const requestStorage = new AsyncLocalStorage<RequestStore>();
+
+function getStore(): RequestStore {
+  const store = requestStorage.getStore();
+  if (!store) {
+    throw new Error("Request store not available in current execution context");
+  }
+  return store;
+}
+
+function getUserStateStub(env: Env, tenant: TenantContext) {
+  if (!env.USER_STATE) {
+    throw new Error("USER_STATE Durable Object binding is not configured.");
+  }
+  const objectName = tenantObjectName(tenant, "user");
+  const id = env.USER_STATE.idFromName(objectName);
+  return env.USER_STATE.get(id);
+}
+
+async function enforceWriteRateLimit(store: RequestStore) {
+  if (!store.env.USER_STATE) return null;
+  const stub = getUserStateStub(store.env, store.tenant);
+  const res = await stub.checkRateLimit();
+  if (!res.allowed) {
+    return {
+      content: [
+        {
+          type: "text" as const,
+          text: `Rate limit exceeded: You have reached the maximum of ${res.limit} write-tool calls per minute for your user account. Please wait ${res.retryAfterSeconds} second(s) before trying again.`,
+        },
+      ],
+      isError: true,
+    };
+  }
+  return null;
+}
+
+async function persistOrderForTenant(
+  orgId: string,
+  input: {
+    customer_id: string;
+    order_date?: string;
+    items: Array<{ product_id: string; quantity: number }>;
+  }
+) {
+  const targetDate = input.order_date || new Date().toISOString().slice(0, 10);
+  return await forTenant(async (sql) => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const customerCheck = (await sql`SELECT customer_id, name, email, city FROM customers WHERE org_id = ${orgId} AND customer_id = ${input.customer_id};`) as any[];
+    if (customerCheck.length === 0) {
+      return { content: [{ type: "text" as const, text: `Validation failed: Customer "${input.customer_id}" not found.` }], isError: true };
+    }
+    const customer = customerCheck[0];
+    const productIds = input.items.map((i) => i.product_id);
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const products = (await sql`SELECT product_id, name, catalog_price FROM products WHERE org_id = ${orgId} AND product_id = ANY(${productIds});`) as any[];
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const productMap = new Map<string, any>(products.map((p) => [p.product_id, p]));
+    for (const item of input.items) {
+      if (!productMap.has(item.product_id)) {
+        return { content: [{ type: "text" as const, text: `Validation failed: Product "${item.product_id}" not found.` }], isError: true };
+      }
+    }
+    const orderId = `ORD-${Date.now().toString().slice(-4)}-${Math.floor(1000 + Math.random() * 9000)}`;
+    await sql`INSERT INTO orders (org_id, order_id, customer_id, order_date, status) VALUES (${orgId}, ${orderId}, ${input.customer_id}, ${targetDate}::DATE, 'completed');`;
+    let lineNumber = 1;
+    let calculatedTotal = 0;
+    const insertedItems: Array<Record<string, unknown>> = [];
+    for (const item of input.items) {
+      const prod = productMap.get(item.product_id)!;
+      const unitPrice = parseFloat(prod.catalog_price);
+      const lineTotal = unitPrice * item.quantity;
+      calculatedTotal += lineTotal;
+      await sql`INSERT INTO order_items (org_id, order_id, line_number, product_id, quantity, unit_price) VALUES (${orgId}, ${orderId}, ${lineNumber}, ${item.product_id}, ${item.quantity}, ${unitPrice});`;
+      insertedItems.push({ line_number: lineNumber, product_id: item.product_id, product_name: prod.name, quantity: item.quantity, unit_price: unitPrice.toFixed(2), line_total: lineTotal.toFixed(2) });
+      lineNumber++;
+    }
+    const payload = { success: true, order: { order_id: orderId, org_id: orgId, order_date: targetDate, status: "completed", customer, items: insertedItems, order_total: calculatedTotal.toFixed(2) } };
+    return { content: [{ type: "text" as const, text: JSON.stringify(payload, null, 2) }], structuredContent: payload };
+  });
+}
+
+export async function forTenant<T>(
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  fn: (sql: any) => Promise<T>,
+  connectionStringOverride?: string
+): Promise<T> {
+  const store = getStore();
+  return withTenantDb(store.env, store.tenant, fn, connectionStringOverride);
+}
+
+const DEFAULT_SECRET = "learn-mcp-bootcamp-secret-key-32-chars-long!!";
+
+async function getCryptoKey(secret: string): Promise<CryptoKey> {
+  const enc = new TextEncoder();
+  return crypto.subtle.importKey("raw", enc.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign", "verify"]);
+}
+
+function base64UrlEncode(data: Uint8Array): string {
+  let binary = "";
+  for (let i = 0; i < data.byteLength; i++) binary += String.fromCharCode(data[i]);
+  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+function base64UrlDecode(str: string): Uint8Array<ArrayBuffer> {
+  let padded = str.replace(/-/g, "+").replace(/_/g, "/");
+  while (padded.length % 4) padded += "=";
+  const binary = atob(padded);
+  const buf = new ArrayBuffer(binary.length);
+  const bytes = new Uint8Array(buf);
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+  return bytes;
+}
+
+export async function createAccessToken(payload: TokenClaims & { exp?: number }, secret: string): Promise<string> {
+  const header = { alg: "HS256", typ: "JWT" };
+  const exp = payload.exp || Math.floor(Date.now() / 1000) + 86400;
+  const fullPayload = { ...payload, exp };
+  const enc = new TextEncoder();
+  const dataToSign = `${base64UrlEncode(enc.encode(JSON.stringify(header)))}.${base64UrlEncode(enc.encode(JSON.stringify(fullPayload)))}`;
+  const key = await getCryptoKey(secret);
+  const signature = await crypto.subtle.sign("HMAC", key, enc.encode(dataToSign));
+  return `${dataToSign}.${base64UrlEncode(new Uint8Array(signature))}`;
+}
+
+export async function verifyAccessToken(token: string, secret: string): Promise<TokenClaims | null> {
+  try {
+    const parts = token.split(".");
+    if (parts.length !== 3) return null;
+    const [headerB64, payloadB64, sigB64] = parts;
+    const key = await getCryptoKey(secret);
+    const enc = new TextEncoder();
+    const isValid = await crypto.subtle.verify("HMAC", key, base64UrlDecode(sigB64), enc.encode(`${headerB64}.${payloadB64}`));
+    if (!isValid) return null;
+    const payload = JSON.parse(new TextDecoder().decode(base64UrlDecode(payloadB64))) as TokenClaims & { exp?: number };
+    if (payload.exp && payload.exp < Math.floor(Date.now() / 1000)) return null;
+    if (!payload.userId || !payload.orgId) return null;
+    return { userId: payload.userId, orgId: payload.orgId, email: payload.email || "", name: payload.name || "" };
+  } catch {
+    return null;
+  }
+}
+
+function escapeHtml(val: string): string {
+  return val
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function getSimilarityThreshold(env: EmbedEnv): number {
+  return env.USE_TEST_EMBEDDER === "true" || !env.AI ? 0.35 : 0.52;
+}
+
+const DEFAULT_UI_META = {
+  ui: {
+    prefersBorder: false,
+    csp: {
+      connectDomains: [] as string[],
+      resourceDomains: [] as string[],
+    },
+  },
+};
+
+function createSalesAppServer(): McpServer {
+  const server = new McpServer({
+    name: "Stockroom Skills over MCP Server (Step 10)",
+    version: "1.0.0",
+  });
+
+  // Attach Skills over MCP extension (io.modelcontextprotocol/skills)
+  const skillsExt = createTenantSkillsExtension(() => getStore());
+  skillsExt.attach(server);
+
+  // =========================================================================
+  // UI RESOURCES (ui://widgets/*.html)
+  // =========================================================================
+  server.registerResource(
+    "Orders Table",
+    UI_URIS.ordersTable,
+    {
+      description: "Interactive React orders table with search, status pills, and cursor pagination.",
+      mimeType: RESOURCE_MIME_TYPE,
+      _meta: DEFAULT_UI_META,
+    },
+    async () => ({
+      contents: [
+        { uri: UI_URIS.ordersTable, mimeType: RESOURCE_MIME_TYPE, text: ORDERS_TABLE_HTML, _meta: DEFAULT_UI_META },
+      ],
+    })
+  );
+
+  server.registerResource(
+    "Sales Chart",
+    UI_URIS.salesChart,
+    {
+      description: "Interactive React sales analytics chart with KPI cards and product/customer/monthly tabs.",
+      mimeType: RESOURCE_MIME_TYPE,
+      _meta: DEFAULT_UI_META,
+    },
+    async () => ({
+      contents: [
+        { uri: UI_URIS.salesChart, mimeType: RESOURCE_MIME_TYPE, text: SALES_CHART_HTML, _meta: DEFAULT_UI_META },
+      ],
+    })
+  );
+
+  server.registerResource(
+    "Order Form",
+    UI_URIS.orderForm,
+    {
+      description: "Interactive React order-entry form that submits orders via create_order.",
+      mimeType: RESOURCE_MIME_TYPE,
+      _meta: DEFAULT_UI_META,
+    },
+    async () => ({
+      contents: [
+        { uri: UI_URIS.orderForm, mimeType: RESOURCE_MIME_TYPE, text: ORDER_FORM_HTML, _meta: DEFAULT_UI_META },
+      ],
+    })
+  );
+
+  // =========================================================================
+  // SKILLS TOOLS (list_skills, get_skill — standard MCP fallback for Claude/ChatGPT)
+  // =========================================================================
+  server.registerTool(
+    "list_skills",
+    {
+      description:
+        "List the skills available for the authenticated company (the shared monthly-sales-review playbook and the caller's per-company company-playbook). Use get_skill to load a skill's instructions.",
+      inputSchema: z.object({}),
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    },
+    async () => {
+      try {
+        const store = getStore();
+        const skills = await listTenantSkills(store.env, store.tenant);
+        const payload = {
+          company: store.tenant.orgName,
+          cacheScope: "private",
+          skills: skills.map((s) => ({
+            uri: s.uri,
+            name: s.frontmatter.name,
+            description: s.frontmatter.description,
+            digest: Array.isArray(s.resources) ? s.resources[0]?.digest : undefined,
+          })),
+        };
+        return {
+          content: [{ type: "text" as const, text: JSON.stringify(payload, null, 2) }],
+          structuredContent: payload,
+        };
+      } catch (err: unknown) {
+        return {
+          content: [{ type: "text" as const, text: `Failed to list skills: ${err instanceof Error ? err.message : String(err)}` }],
+          isError: true,
+        };
+      }
+    }
+  );
+
+  server.registerTool(
+    "get_skill",
+    {
+      description:
+        "Load a skill's full markdown playbook by name ('monthly-sales-review' or 'company-playbook') or skill:// URI for the authenticated company. Cross-tenant URIs are refused.",
+      inputSchema: z.object({
+        name_or_uri: z
+          .string()
+          .min(1)
+          .max(200)
+          .describe("Skill name ('monthly-sales-review' or 'company-playbook') or skill:// URI"),
+      }),
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    },
+    async ({ name_or_uri }) => {
+      try {
+        const store = getStore();
+        const skill = await readTenantSkill(store.env, store.tenant, name_or_uri);
+        if (!skill) {
+          return {
+            content: [
+              {
+                type: "text" as const,
+                text: `404/403: Skill "${name_or_uri}" was not found or is not accessible for ${store.tenant.orgName}.`,
+              },
+            ],
+            isError: true,
+          };
+        }
+        const payload = {
+          company: store.tenant.orgName,
+          cacheScope: "private",
+          ...skill,
+        };
+        return {
+          content: [{ type: "text" as const, text: JSON.stringify(payload, null, 2) }],
+          structuredContent: payload,
+        };
+      } catch (err: unknown) {
+        return {
+          content: [{ type: "text" as const, text: `Failed to load skill: ${err instanceof Error ? err.message : String(err)}` }],
+          isError: true,
+        };
+      }
+    }
+  );
+
+  // =========================================================================
+  // TOOL 1: update_company_playbook (ADMIN ONLY)
+  // =========================================================================
+  server.registerTool(
+    "update_company_playbook",
+    {
+      description:
+        "Update the authenticated company's playbook data (sales target, product terms, sign-off steps) stored in Neon under forced RLS. Admin only. Updating changes the company-playbook skill digest so clients re-approve it.",
+      inputSchema: z.object({
+        sales_target: z.string().min(3).max(300).optional().describe("Company revenue/sales target (max 300 chars)"),
+        product_terms: z.string().min(3).max(300).optional().describe("Product discount/payment terms (max 300 chars)"),
+        signoff_steps: z.string().min(3).max(300).optional().describe("Required sign-off/approval steps (max 300 chars)"),
+      }),
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    },
+    async ({ sales_target, product_terms, signoff_steps }) => {
+      try {
+        const store = getStore();
+        const limitErr = await enforceWriteRateLimit(store);
+        if (limitErr) return limitErr;
+        if (store.tenant.role !== "admin") {
+          return {
+            content: [{ type: "text" as const, text: "403 Forbidden: Only company admins can update the company playbook." }],
+            isError: true,
+          };
+        }
+
+        if (!sales_target && !product_terms && !signoff_steps) {
+          return {
+            content: [{ type: "text" as const, text: "Validation failed: Provide at least one field (sales_target, product_terms, or signoff_steps)." }],
+            isError: true,
+          };
+        }
+
+        return await forTenant(async (sql) => {
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          const existingRows = (await sql`
+            SELECT sales_target, product_terms, signoff_steps
+            FROM company_playbooks
+            WHERE org_id = ${store.tenant.orgId};
+          `) as any[];
+
+          const cur = existingRows[0] || {
+            sales_target: "Standard monthly revenue target.",
+            product_terms: "Standard Net 30 terms.",
+            signoff_steps: "Manager approval for non-standard discounts.",
+          };
+
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          const updated = (await sql`
+            INSERT INTO company_playbooks (org_id, sales_target, product_terms, signoff_steps, updated_at)
+            VALUES (
+              ${store.tenant.orgId},
+              ${sales_target ?? cur.sales_target},
+              ${product_terms ?? cur.product_terms},
+              ${signoff_steps ?? cur.signoff_steps},
+              NOW()
+            )
+            ON CONFLICT (org_id) DO UPDATE SET
+              sales_target = EXCLUDED.sales_target,
+              product_terms = EXCLUDED.product_terms,
+              signoff_steps = EXCLUDED.signoff_steps,
+              updated_at = NOW()
+            RETURNING sales_target, product_terms, signoff_steps, updated_at::TEXT AS updated_at;
+          `) as any[];
+
+          const payload = {
+            success: true,
+            company: store.tenant.orgName,
+            skill_uri: companyPlaybookUri(store.tenant.orgId),
+            playbook: updated[0],
+          };
+          return {
+            content: [{ type: "text" as const, text: JSON.stringify(payload, null, 2) }],
+            structuredContent: payload,
+          };
+        });
+      } catch (err: unknown) {
+        return {
+          content: [{ type: "text" as const, text: `Failed to update playbook: ${err instanceof Error ? err.message : String(err)}` }],
+          isError: true,
+        };
+      }
+    }
+  );
+
+  // =========================================================================
+  // WIDGET-LINKED TOOLS: list_orders, get_sales_summary, open_order_form
+  // =========================================================================
+  server.registerTool(
+    "list_orders",
+    {
+      description:
+        "Show an interactive Orders Table widget of sales orders for the authenticated company (max 50 rows/page, currency USD/EUR).",
+      inputSchema: z.object({
+        limit: z.number().int().min(1).max(50).default(10).describe("Maximum orders per page (1-50)"),
+        cursor: z.string().optional().describe("Opaque pagination cursor"),
+        from_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().describe("Start date (YYYY-MM-DD)"),
+        to_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().describe("End date (YYYY-MM-DD)"),
+        customer_id: z.string().optional().describe("Filter by customer ID"),
+        product_id: z.string().optional().describe("Filter by product ID"),
+      }),
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+      _meta: { ui: { resourceUri: UI_URIS.ordersTable } },
+    },
+    async ({ limit, cursor, from_date, to_date, customer_id, product_id }) => {
+      try {
+        const store = getStore();
+        const orgId = store.tenant.orgId;
+        return await forTenant(async (sql) => {
+          let cursorDate: string | null = null;
+          let cursorId: string | null = null;
+          if (cursor) {
+            const parts = cursor.split(":");
+            if (parts.length === 2) {
+              cursorDate = parts[0];
+              cursorId = parts[1];
+            }
+          }
+          const fetchLimit = limit + 1;
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          let rows: any[] = [];
+          if (product_id) {
+            rows = (await sql`
+              SELECT o.order_id, o.order_date::TEXT AS order_date, o.status, c.customer_id,
+                c.name AS customer_name, c.email AS customer_email, c.city AS customer_city,
+                COUNT(oi.line_number)::INT AS item_count,
+                COALESCE(SUM(oi.line_total), 0)::NUMERIC(10,2) AS total_amount
+              FROM orders o
+              JOIN customers c ON o.customer_id = c.customer_id AND o.org_id = c.org_id
+              JOIN order_items oi ON o.order_id = oi.order_id AND o.org_id = oi.org_id
+              WHERE o.org_id = ${orgId} AND oi.product_id = ${product_id}
+                AND (${from_date ?? null}::DATE IS NULL OR o.order_date >= ${from_date ?? null}::DATE)
+                AND (${to_date ?? null}::DATE IS NULL OR o.order_date <= ${to_date ?? null}::DATE)
+                AND (${customer_id ?? null}::TEXT IS NULL OR o.customer_id = ${customer_id ?? null})
+                AND (${cursorDate}::DATE IS NULL OR (o.order_date, o.order_id) < (${cursorDate}::DATE, ${cursorId}))
+              GROUP BY o.order_id, o.order_date, o.status, c.customer_id, c.name, c.email, c.city
+              ORDER BY o.order_date DESC, o.order_id DESC LIMIT ${fetchLimit};
+            `) as unknown[];
+          } else {
+            rows = (await sql`
+              SELECT o.order_id, o.order_date::TEXT AS order_date, o.status, c.customer_id,
+                c.name AS customer_name, c.email AS customer_email, c.city AS customer_city,
+                COUNT(oi.line_number)::INT AS item_count,
+                COALESCE(SUM(oi.line_total), 0)::NUMERIC(10,2) AS total_amount
+              FROM orders o
+              JOIN customers c ON o.customer_id = c.customer_id AND o.org_id = c.org_id
+              JOIN order_items oi ON o.order_id = oi.order_id AND o.org_id = oi.org_id
+              WHERE o.org_id = ${orgId}
+                AND (${from_date ?? null}::DATE IS NULL OR o.order_date >= ${from_date ?? null}::DATE)
+                AND (${to_date ?? null}::DATE IS NULL OR o.order_date <= ${to_date ?? null}::DATE)
+                AND (${customer_id ?? null}::TEXT IS NULL OR o.customer_id = ${customer_id ?? null})
+                AND (${cursorDate}::DATE IS NULL OR (o.order_date, o.order_id) < (${cursorDate}::DATE, ${cursorId}))
+              GROUP BY o.order_id, o.order_date, o.status, c.customer_id, c.name, c.email, c.city
+              ORDER BY o.order_date DESC, o.order_id DESC LIMIT ${fetchLimit};
+            `) as unknown[];
+          }
+
+          const hasMore = rows.length > limit;
+          const returnedOrders = hasMore ? rows.slice(0, limit) : rows;
+          const last = returnedOrders[returnedOrders.length - 1];
+          const nextCursor = hasMore && last ? `${last.order_date}:${last.order_id}` : null;
+
+          const payload = {
+            company: store.tenant.orgName,
+            tier: store.tenant.tier,
+            pagination: { limit, returned: returnedOrders.length, has_more: hasMore, next_cursor: nextCursor },
+            orders: returnedOrders,
+          };
+          return { content: [{ type: "text" as const, text: JSON.stringify(payload, null, 2) }], structuredContent: payload };
+        });
+      } catch (err: unknown) {
+        return {
+          content: [{ type: "text" as const, text: `Failed to list orders: ${err instanceof Error ? err.message : String(err)}` }],
+          isError: true,
+        };
+      }
+    }
+  );
+
+  server.registerTool(
+    "get_sales_summary",
+    {
+      description: "Show an interactive Sales Chart widget with revenue KPIs and breakdowns (max 50 rows per dimension).",
+      inputSchema: z.object({
+        group_by: z.enum(["by_month", "by_product", "by_customer", "all"]).default("all"),
+        limit: z.number().int().min(1).max(50).default(10),
+      }),
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+      _meta: { ui: { resourceUri: UI_URIS.salesChart } },
+    },
+    async ({ group_by, limit }) => {
+      try {
+        const store = getStore();
+        const orgId = store.tenant.orgId;
+        return await forTenant(async (sql) => {
+          const summaryData: Record<string, unknown> = {};
+          if (group_by === "all" || group_by === "by_month") {
+            summaryData.monthly_revenue = await sql`
+              SELECT TO_CHAR(DATE_TRUNC('month', o.order_date), 'YYYY-MM') AS month,
+                COUNT(DISTINCT o.order_id)::INT AS order_count,
+                COALESCE(SUM(oi.line_total), 0)::NUMERIC(10,2) AS gross_revenue
+              FROM orders o JOIN order_items oi ON o.order_id = oi.order_id AND o.org_id = oi.org_id
+              WHERE o.org_id = ${orgId} GROUP BY DATE_TRUNC('month', o.order_date) ORDER BY month DESC LIMIT ${limit};
+            `;
+          }
+          if (group_by === "all" || group_by === "by_product") {
+            summaryData.top_products = await sql`
+              SELECT p.product_id, p.name AS product_name, c.name AS category_name,
+                SUM(oi.quantity)::INT AS total_units_sold, SUM(oi.line_total)::NUMERIC(10,2) AS total_revenue
+              FROM products p
+              JOIN categories c ON p.category_id = c.category_id AND p.org_id = c.org_id
+              JOIN order_items oi ON p.product_id = oi.product_id AND p.org_id = oi.org_id
+              WHERE p.org_id = ${orgId} GROUP BY p.product_id, p.name, c.name ORDER BY total_revenue DESC LIMIT ${limit};
+            `;
+          }
+          if (group_by === "all" || group_by === "by_customer") {
+            summaryData.top_customers = await sql`
+              SELECT c.customer_id, c.name AS customer_name, c.city,
+                COUNT(DISTINCT o.order_id)::INT AS total_orders, SUM(oi.line_total)::NUMERIC(10,2) AS lifetime_spend
+              FROM customers c
+              JOIN orders o ON c.customer_id = o.customer_id AND c.org_id = o.org_id
+              JOIN order_items oi ON o.order_id = oi.order_id AND o.org_id = oi.org_id
+              WHERE c.org_id = ${orgId} GROUP BY c.customer_id, c.name, c.city ORDER BY lifetime_spend DESC LIMIT ${limit};
+            `;
+          }
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          const overallTotals = (await sql`
+            SELECT COUNT(DISTINCT o.order_id)::INT AS total_orders,
+              COUNT(DISTINCT o.customer_id)::INT AS total_customers,
+              COALESCE(SUM(oi.quantity), 0)::INT AS total_units_sold,
+              COALESCE(SUM(oi.line_total), 0)::NUMERIC(10,2) AS gross_revenue
+            FROM orders o JOIN order_items oi ON o.order_id = oi.order_id AND o.org_id = oi.org_id
+            WHERE o.org_id = ${orgId};
+          `) as any[];
+
+          const payload = {
+            company: store.tenant.orgName,
+            tier: store.tenant.tier,
+            executive_overview: overallTotals[0] || {},
+            breakdowns: summaryData,
+          };
+          return { content: [{ type: "text" as const, text: JSON.stringify(payload, null, 2) }], structuredContent: payload };
+        });
+      } catch (err: unknown) {
+        return {
+          content: [{ type: "text" as const, text: `Failed to retrieve sales summary: ${err instanceof Error ? err.message : String(err)}` }],
+          isError: true,
+        };
+      }
+    }
+  );
+
+  server.registerTool(
+    "open_order_form",
+    {
+      description: "Open an interactive Order Entry Form widget pre-populated with the company's customers and products.",
+      inputSchema: z.object({}),
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+      _meta: { ui: { resourceUri: UI_URIS.orderForm } },
+    },
+    async () => {
+      const store = getStore();
+      return await forTenant(async (sql) => {
+        const customers = await sql`SELECT customer_id, name, city FROM customers WHERE org_id = ${store.tenant.orgId} ORDER BY name ASC;`;
+        const products = await sql`SELECT product_id, name, catalog_price::TEXT AS catalog_price FROM products WHERE org_id = ${store.tenant.orgId} ORDER BY name ASC;`;
+        const payload = { company: store.tenant.orgName, customers, products };
+        return { content: [{ type: "text" as const, text: JSON.stringify(payload, null, 2) }], structuredContent: payload };
+      });
+    }
+  );
+
+  server.registerTool(
+    "create_order",
+    {
+      description: "Create and record a new sales order (1-50 line items, quantity 1-1000 each) for the authenticated company.",
+      inputSchema: z.object({
+        customer_id: z.string().min(1),
+        order_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+        items: z.array(z.object({ product_id: z.string().min(1), quantity: z.number().int().min(1).max(1000) })).min(1).max(50),
+      }),
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+    },
+    async ({ customer_id, order_date, items }) => {
+      try {
+        const store = getStore();
+        const limitErr = await enforceWriteRateLimit(store);
+        if (limitErr) return limitErr;
+        return await persistOrderForTenant(store.tenant.orgId, { customer_id, order_date, items });
+      } catch (err: unknown) {
+        return { content: [{ type: "text" as const, text: `Order creation failed: ${err instanceof Error ? err.message : String(err)}` }], isError: true };
+      }
+    }
+  );
+
+  // =========================================================================
+  // STEP 11: PER-USER DRAFT ORDER TOOLS & RATE LIMITING (DURABLE OBJECTS)
+  // =========================================================================
+
+  server.registerTool(
+    "add_to_draft",
+    {
+      description:
+        "Add a product line item (and optionally set customer_id) to your per-user draft order stored in your UserState Durable Object. Rate-limited to 20 write calls per minute.",
+      inputSchema: z.object({
+        customer_id: z.string().min(1).optional().describe("Optional customer ID to attach to the draft order"),
+        product_id: z.string().min(1).describe("Product ID to add to the draft"),
+        quantity: z.number().int().min(1).max(1000).default(1).describe("Quantity to add (1-1000)"),
+      }),
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+    },
+    async ({ customer_id, product_id, quantity }) => {
+      try {
+        const store = getStore();
+        const limitErr = await enforceWriteRateLimit(store);
+        if (limitErr) return limitErr;
+        const stub = getUserStateStub(store.env, store.tenant);
+        const draft = await stub.addToDraft({ customer_id, product_id, quantity });
+        const payload = {
+          company: store.tenant.orgName,
+          user: store.tenant.email,
+          object_name: tenantObjectName(store.tenant, "user"),
+          draft,
+        };
+        return { content: [{ type: "text" as const, text: JSON.stringify(payload, null, 2) }], structuredContent: payload };
+      } catch (err: unknown) {
+        return { content: [{ type: "text" as const, text: `Failed to add to draft: ${err instanceof Error ? err.message : String(err)}` }], isError: true };
+      }
+    }
+  );
+
+  server.registerTool(
+    "view_draft",
+    {
+      description: "View your current per-user draft order stored in your UserState Durable Object.",
+      inputSchema: z.object({}),
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    },
+    async () => {
+      try {
+        const store = getStore();
+        const stub = getUserStateStub(store.env, store.tenant);
+        const draft = await stub.viewDraft();
+        const payload = {
+          company: store.tenant.orgName,
+          user: store.tenant.email,
+          object_name: tenantObjectName(store.tenant, "user"),
+          draft,
+          message: draft ? "Active draft order loaded from UserState Durable Object." : "Your draft order is currently empty.",
+        };
+        return { content: [{ type: "text" as const, text: JSON.stringify(payload, null, 2) }], structuredContent: payload };
+      } catch (err: unknown) {
+        return { content: [{ type: "text" as const, text: `Failed to view draft: ${err instanceof Error ? err.message : String(err)}` }], isError: true };
+      }
+    }
+  );
+
+  server.registerTool(
+    "clear_draft",
+    {
+      description: "Clear your current per-user draft order in your UserState Durable Object. Rate-limited to 20 write calls per minute.",
+      inputSchema: z.object({}),
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
+    },
+    async () => {
+      try {
+        const store = getStore();
+        const limitErr = await enforceWriteRateLimit(store);
+        if (limitErr) return limitErr;
+        const stub = getUserStateStub(store.env, store.tenant);
+        await stub.clearDraft();
+        const payload = {
+          cleared: true,
+          company: store.tenant.orgName,
+          user: store.tenant.email,
+          object_name: tenantObjectName(store.tenant, "user"),
+        };
+        return { content: [{ type: "text" as const, text: JSON.stringify(payload, null, 2) }], structuredContent: payload };
+      } catch (err: unknown) {
+        return { content: [{ type: "text" as const, text: `Failed to clear draft: ${err instanceof Error ? err.message : String(err)}` }], isError: true };
+      }
+    }
+  );
+
+  server.registerTool(
+    "submit_draft",
+    {
+      description:
+        "Validate your current draft order, commit it to Neon Postgres using create_order logic under forced RLS, and clear the draft only after Neon succeeds. Rate-limited to 20 write calls per minute.",
+      inputSchema: z.object({
+        customer_id: z.string().min(1).optional().describe("Optional customer_id override if not already set in draft"),
+        order_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+      }),
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+    },
+    async ({ customer_id, order_date }) => {
+      try {
+        const store = getStore();
+        const limitErr = await enforceWriteRateLimit(store);
+        if (limitErr) return limitErr;
+        const stub = getUserStateStub(store.env, store.tenant);
+        const draft = await stub.viewDraft();
+        if (!draft || draft.items.length === 0) {
+          return { content: [{ type: "text" as const, text: "Validation failed: Your draft order is empty. Add items with add_to_draft first." }], isError: true };
+        }
+        const resolvedCustomerId = customer_id || draft.customer_id;
+        if (!resolvedCustomerId) {
+          return { content: [{ type: "text" as const, text: "Validation failed: Draft has no customer_id. Pass customer_id to submit_draft or add_to_draft." }], isError: true };
+        }
+        const result = await persistOrderForTenant(store.tenant.orgId, {
+          customer_id: resolvedCustomerId,
+          order_date,
+          items: draft.items,
+        });
+        if (!result.isError) {
+          await stub.clearDraft();
+        }
+        return result;
+      } catch (err: unknown) {
+        return { content: [{ type: "text" as const, text: `Failed to submit draft: ${err instanceof Error ? err.message : String(err)}` }], isError: true };
+      }
+    }
+  );
+
+  server.registerTool(
+    "search_sales_policy",
+    {
+      description: "Search company sales policies by meaning using pgvector. Cite document_id and line, or abstain if not covered.",
+      inputSchema: z.object({ query: z.string().min(2).max(500) }),
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    },
+    async ({ query }) => {
+      const store = getStore();
+      const queryVec = toPgVector(await embed(query, store.env));
+      const threshold = getSimilarityThreshold(store.env);
+      return await forTenant(async (sql) => {
+        const rows = (await sql`
+          SELECT document_id, line, content, ROUND((1 - (embedding <=> ${queryVec}::vector))::NUMERIC, 4)::FLOAT AS similarity
+          FROM policy_passages ORDER BY embedding <=> ${queryVec}::vector ASC LIMIT 3;
+        `) as Array<{ document_id: string; line: number; content: string; similarity: number }>;
+        const topSim = rows[0]?.similarity ?? 0;
+        if (rows.length === 0 || topSim < threshold) {
+          const payload = { company: store.tenant.orgName, abstained: true, threshold, top_similarity: topSim, passages: [] };
+          return { content: [{ type: "text" as const, text: JSON.stringify(payload, null, 2) }], structuredContent: payload };
+        }
+        const payload = { company: store.tenant.orgName, abstained: false, threshold, passages: rows };
+        return { content: [{ type: "text" as const, text: JSON.stringify(payload, null, 2) }], structuredContent: payload };
+      });
+    }
+  );
+
+  server.registerTool(
+    "find_products",
+    {
+      description: "Find products by meaning or exact SKU.",
+      inputSchema: z.object({ query: z.string().min(2).max(500), limit: z.number().int().min(1).max(10).default(5) }),
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    },
+    async ({ query, limit }) => {
+      const store = getStore();
+      const queryVec = toPgVector(await embed(query, store.env));
+      const likePattern = `%${query.trim()}%`;
+      return await forTenant(async (sql) => {
+        const rows = (await sql`
+          SELECT product_id, name, description, catalog_price::TEXT AS catalog_price,
+            CASE WHEN product_id ILIKE ${likePattern} OR name ILIKE ${likePattern} THEN 1.0
+                 WHEN description_embedding IS NOT NULL THEN ROUND((1 - (description_embedding <=> ${queryVec}::vector))::NUMERIC, 4)::FLOAT
+                 ELSE 0.0 END AS score
+          FROM products WHERE org_id = ${store.tenant.orgId}
+            AND (description_embedding IS NOT NULL OR product_id ILIKE ${likePattern} OR name ILIKE ${likePattern})
+          ORDER BY score DESC LIMIT ${limit};
+        `) as Array<Record<string, unknown>>;
+        const payload = { company: store.tenant.orgName, query, products: rows };
+        return { content: [{ type: "text" as const, text: JSON.stringify(payload, null, 2) }], structuredContent: payload };
+      });
+    }
+  );
+
+  server.registerTool(
+    "list_my_companies",
+    {
+      description: "List all companies the signed-in user belongs to.",
+      inputSchema: z.object({}),
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    },
+    async () => {
+      const store = getStore();
+      const rows = await store.env.DB.prepare(
+        `SELECT o.id as org_id, o.name, o.slug, m.role FROM member m JOIN organization o ON m.organizationId = o.id WHERE m.userId = ? ORDER BY o.name ASC`
+      )
+        .bind(store.tenant.userId)
+        .all<{ org_id: string; name: string; slug: string; role: string }>();
+      const payload = {
+        current_user: store.tenant.email,
+        active_company: { org_id: store.tenant.orgId, name: store.tenant.orgName, role: store.tenant.role, tier: store.tenant.tier },
+        companies: (rows.results || []).map((c) => ({ ...c, active_in_this_connection: c.org_id === store.tenant.orgId })),
+      };
+      return { content: [{ type: "text" as const, text: JSON.stringify(payload, null, 2) }], structuredContent: payload };
+    }
+  );
+
+  server.registerTool(
+    "get_company_settings",
+    {
+      description: "Retrieve per-company settings.",
+      inputSchema: z.object({}),
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    },
+    async () => {
+      const store = getStore();
+      const kvKey = tenantKey(store.tenant, "settings");
+      if (store.env.SETTINGS_KV) {
+        const cached = await store.env.SETTINGS_KV.get(kvKey, "json");
+        if (cached && typeof cached === "object") {
+          const payload = { company: store.tenant.orgName, source: "kv_cache", kv_key: kvKey, settings: cached };
+          return { content: [{ type: "text" as const, text: JSON.stringify(payload, null, 2) }], structuredContent: payload };
+        }
+      }
+      return await forTenant(async (sql) => {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const rows = (await sql`SELECT currency, fiscal_year_start, sales_threshold::TEXT AS sales_threshold FROM company_settings WHERE org_id = ${store.tenant.orgId};`) as any[];
+        const settings = rows[0] || { currency: "USD", fiscal_year_start: 1, sales_threshold: "10000.00" };
+        if (store.env.SETTINGS_KV) await store.env.SETTINGS_KV.put(kvKey, JSON.stringify(settings), { expirationTtl: 300 });
+        const payload = { company: store.tenant.orgName, source: "neon_db", kv_key: kvKey, settings };
+        return { content: [{ type: "text" as const, text: JSON.stringify(payload, null, 2) }], structuredContent: payload };
+      });
+    }
+  );
+
+  return server;
+}
+
+const server = createSalesAppServer();
+const mcpHandler = createMcpHandler(() => server);
+
+export default {
+  async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+    const url = new URL(request.url);
+    const origin = url.origin;
+    const secret = env.BETTER_AUTH_SECRET || DEFAULT_SECRET;
+
+    const corsHeaders = {
+      "Access-Control-Allow-Origin": "*",
+      "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+      "Access-Control-Allow-Headers":
+        "Content-Type, Authorization, Accept, X-Requested-With, mcp-session-id, MCP-Protocol-Version, Mcp-Method, Mcp-Name",
+    };
+
+    if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: corsHeaders });
+
+    const authRes = await handleOAuthRoutes(request, env.DB, secret, origin, corsHeaders, {
+      stepLabel: "Step 11 · Per-User State with Durable Objects",
+      footerText: "Stockroom Enterprise · Step 11 OAuth 2.1 + PKCE",
+    });
+    if (authRes) return authRes;
+
+    const isMcpPath = isMcpRequestPath(request, url);
+
+    if (isMcpPath) {
+      const authHeader = request.headers.get("Authorization");
+      if (!authHeader || !authHeader.startsWith("Bearer ")) {
+        return new Response(JSON.stringify({ error: "unauthorized", error_description: "Bearer token required" }), {
+          status: 401,
+          headers: {
+            ...corsHeaders,
+            "Content-Type": "application/json",
+            "WWW-Authenticate": `Bearer resource_metadata="${origin}/.well-known/oauth-protected-resource"`,
+          },
+        });
+      }
+
+      const token = authHeader.slice(7).trim();
+      const claims = await verifyAccessToken(token, secret);
+      if (!claims) {
+        return new Response(JSON.stringify({ error: "invalid_token", error_description: "Invalid or expired token" }), {
+          status: 401,
+          headers: {
+            ...corsHeaders,
+            "Content-Type": "application/json",
+            "WWW-Authenticate": `Bearer error="invalid_token", resource_metadata="${origin}/.well-known/oauth-protected-resource"`,
+          },
+        });
+      }
+
+      const tenant = await resolveTenantContext(env, claims);
+      if (!tenant) {
+        return new Response(JSON.stringify({ error: "forbidden", error_description: "User is no longer a member of this organization." }), {
+          status: 403,
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+
+      return requestStorage.run({ env, tenant }, () =>
+        invokeMcpWithCompat(request, env, ctx, corsHeaders, mcpHandler, {
+          service: "learn-mcp-step-11",
+          user: tenant.email,
+          company: tenant.orgName,
+          role: tenant.role,
+        })
+      );
+    }
+
+    if (url.pathname === "/") {
+      return new Response(
+        JSON.stringify(
+          {
+            status: "ok",
+            service: "learn-mcp-step-11",
+            description: "Per-User State with Durable Objects (UserState draft orders, per-user rate limit, 24h alarm cleanup)",
+            endpoint: "/mcp",
+            durable_objects: ["UserState (org:<orgId>:user:<userId>)"],
+            extensions: ["io.modelcontextprotocol/skills", "io.modelcontextprotocol/apps"],
+            tools: [
+              "add_to_draft",
+              "view_draft",
+              "clear_draft",
+              "submit_draft",
+              "list_skills",
+              "get_skill",
+              "update_company_playbook",
+              "list_orders",
+              "get_sales_summary",
+              "open_order_form",
+              "create_order",
+              "search_sales_policy",
+              "find_products",
+              "list_my_companies",
+              "get_company_settings",
+            ],
+          },
+          null,
+          2
+        ),
+        { headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
+
+    return new Response("Not Found", { status: 404, headers: corsHeaders });
+  },
+};
