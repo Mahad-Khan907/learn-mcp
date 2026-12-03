@@ -2,7 +2,7 @@ import { McpServer } from "@modelcontextprotocol/server";
 import { createMcpHandler } from "agents/mcp/server";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { z } from "zod";
-import { handleOAuthRoutes } from "./auth";
+import { handleOAuthRoutes, invokeMcpWithCompat, isMcpRequestPath } from "./auth";
 import { embed, toPgVector, type EmbedEnv } from "./embeddings";
 import { companyPlaybookUri, createTenantSkillsExtension, listTenantSkills, readTenantSkill } from "./skills";
 import {
@@ -736,15 +736,7 @@ export default {
     });
     if (authRes) return authRes;
 
-    const isMcpPath =
-      url.pathname === "/mcp" ||
-      url.pathname === "/mcp/" ||
-      url.pathname === "/sse" ||
-      url.pathname === "/message" ||
-      (url.pathname === "/" &&
-        (request.method === "POST" ||
-          request.headers.get("accept")?.includes("text/event-stream") ||
-          request.headers.has("authorization")));
+    const isMcpPath = isMcpRequestPath(request, url);
 
     if (isMcpPath) {
       const authHeader = request.headers.get("Authorization");
@@ -780,16 +772,14 @@ export default {
         });
       }
 
-      return requestStorage.run({ env, tenant }, async () => {
-        const mcpRequest =
-          url.pathname === "/"
-            ? new Request(`${origin}/mcp${url.search}`, request)
-            : request;
-        const response = await mcpHandler(mcpRequest, env, ctx);
-        const newHeaders = new Headers(response.headers);
-        Object.entries(corsHeaders).forEach(([k, v]) => newHeaders.set(k, v));
-        return new Response(response.body, { status: response.status, statusText: response.statusText, headers: newHeaders });
-      });
+      return requestStorage.run({ env, tenant }, () =>
+        invokeMcpWithCompat(request, env, ctx, corsHeaders, mcpHandler, {
+          service: "learn-mcp-step-10",
+          user: tenant.email,
+          company: tenant.orgName,
+          role: tenant.role,
+        })
+      );
     }
 
     if (url.pathname === "/") {

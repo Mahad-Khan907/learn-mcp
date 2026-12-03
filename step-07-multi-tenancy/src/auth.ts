@@ -684,7 +684,10 @@ export async function handleOAuthRoutes(
   const url = new URL(request.url);
   const isHttps = url.protocol === "https:";
 
-  if (url.pathname === "/.well-known/oauth-protected-resource") {
+  if (
+    url.pathname === "/.well-known/oauth-protected-resource" ||
+    url.pathname === "/.well-known/oauth-protected-resource/mcp"
+  ) {
     return new Response(
       JSON.stringify(
         {
@@ -1210,4 +1213,103 @@ export async function handleOAuthRoutes(
   }
 
   return null;
+}
+
+export function isMcpRequestPath(request: Request, url: URL): boolean {
+  return (
+    url.pathname === "/mcp" ||
+    url.pathname === "/mcp/" ||
+    url.pathname === "/sse" ||
+    url.pathname === "/message" ||
+    (url.pathname === "/" &&
+      (request.method === "POST" ||
+        Boolean(request.headers.get("accept")?.includes("text/event-stream")) ||
+        request.headers.has("authorization")))
+  );
+}
+
+export async function invokeMcpWithCompat<E>(
+  request: Request,
+  env: E,
+  ctx: ExecutionContext,
+  corsHeaders: Record<string, string>,
+  mcpHandler: (req: Request, env: E, ctx: ExecutionContext) => Promise<Response>,
+  health: { service: string; user: string; company: string; role: string }
+): Promise<Response> {
+  const url = new URL(request.url);
+
+  if (request.method === "GET" && !request.headers.get("accept")?.includes("text/event-stream")) {
+    return new Response(
+      JSON.stringify({
+        status: "ok",
+        endpoint: "/mcp",
+        service: health.service,
+        transport: "streamable-http",
+        authenticated: true,
+        user: health.user,
+        company: health.company,
+        role: health.role,
+      }),
+      { headers: { ...corsHeaders, "Content-Type": "application/json" } }
+    );
+  }
+
+  const incomingAccept = request.headers.get("accept") || "*/*";
+  const prefersSSE = incomingAccept.includes("text/event-stream");
+  const reqHeaders = new Headers(request.headers);
+  reqHeaders.set("accept", "application/json, text/event-stream");
+
+  let bodyText = "";
+  if (request.method === "POST") {
+    try {
+      bodyText = await request.clone().text();
+      if (bodyText) {
+        const parsed = JSON.parse(bodyText);
+        const claimedVersion = parsed?.params?._meta?.["io.modelcontextprotocol/protocolVersion"];
+        if (claimedVersion && !reqHeaders.has("mcp-protocol-version")) {
+          reqHeaders.set("mcp-protocol-version", claimedVersion);
+        }
+        if (parsed?.method && !reqHeaders.has("mcp-method")) {
+          reqHeaders.set("mcp-method", parsed.method);
+        }
+        const targetName = parsed?.params?.name || parsed?.params?.uri || parsed?.params?.taskId;
+        if (targetName && !reqHeaders.has("mcp-name")) {
+          reqHeaders.set("mcp-name", targetName);
+        }
+      }
+    } catch {}
+  }
+
+  const targetUrl = url.pathname === "/" ? `${url.origin}/mcp${url.search}` : request.url;
+  const mcpRequest = new Request(targetUrl, {
+    method: request.method,
+    headers: reqHeaders,
+    body: request.method === "POST" && bodyText ? bodyText : undefined,
+  });
+
+  const response = await mcpHandler(mcpRequest, env, ctx);
+
+  if (!prefersSSE && response.headers.get("content-type")?.includes("text/event-stream")) {
+    const text = await response.text();
+    const jsonStr = text
+      .split("\n")
+      .filter((l: string) => l.startsWith("data:"))
+      .map((l: string) => l.replace(/^data:\s*/, ""))
+      .join("\n")
+      .trim();
+    if (jsonStr) {
+      return new Response(jsonStr, {
+        status: response.status,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+  }
+
+  const newHeaders = new Headers(response.headers);
+  Object.entries(corsHeaders).forEach(([k, v]) => newHeaders.set(k, v));
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers: newHeaders,
+  });
 }

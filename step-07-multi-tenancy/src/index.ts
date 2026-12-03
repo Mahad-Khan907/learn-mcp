@@ -2,7 +2,7 @@ import { McpServer } from "@modelcontextprotocol/server";
 import { createMcpHandler } from "agents/mcp/server";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { z } from "zod";
-import { handleOAuthRoutes } from "./auth";
+import { handleOAuthRoutes, invokeMcpWithCompat, isMcpRequestPath } from "./auth";
 import {
   resolveTenantContext,
   tenantKey,
@@ -1131,11 +1131,7 @@ export default {
     // =======================================================================
     // 3. MCP ENDPOINT WITH LIVE PER-REQUEST TENANT RESOLUTION
     // =======================================================================
-    const isMcpPath =
-      url.pathname === "/mcp" ||
-      url.pathname === "/mcp/" ||
-      url.pathname === "/sse" ||
-      url.pathname === "/message";
+    const isMcpPath = isMcpRequestPath(request, url);
 
     if (isMcpPath) {
       const authHeader = request.headers.get("Authorization");
@@ -1178,16 +1174,14 @@ export default {
         );
       }
 
-      return requestStorage.run({ env, tenant }, async () => {
-        const response = await mcpHandler(request, env, ctx);
-        const newHeaders = new Headers(response.headers);
-        Object.entries(corsHeaders).forEach(([k, v]) => newHeaders.set(k, v));
-        return new Response(response.body, {
-          status: response.status,
-          statusText: response.statusText,
-          headers: newHeaders,
-        });
-      });
+      return requestStorage.run({ env, tenant }, () =>
+        invokeMcpWithCompat(request, env, ctx, corsHeaders, mcpHandler, {
+          service: "learn-mcp-step-07",
+          user: tenant.email,
+          company: tenant.orgName,
+          role: tenant.role,
+        })
+      );
     }
 
     // =======================================================================
