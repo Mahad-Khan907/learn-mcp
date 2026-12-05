@@ -224,10 +224,10 @@ describe("Step 15: MCP Events, Transactional Outbox, SSRF & Deduplication", () =
       secret
     );
 
-    const createReq = new Request("https://learn-mcp-step-15.pp7149862.workers.dev/mcp", {
+    const createReq = new Request("https://learn-mcp-step-15.mahadkhan.workers.dev/mcp", {
       method: "POST",
       headers: {
-        Host: "learn-mcp-step-15.pp7149862.workers.dev",
+        Host: "learn-mcp-step-15.mahadkhan.workers.dev",
         "Content-Type": "application/json",
         Accept: "application/json, text/event-stream",
         Authorization: `Bearer ${aliceToken}`,
@@ -284,7 +284,7 @@ describe("Step 15: MCP Events, Transactional Outbox, SSRF & Deduplication", () =
     expect(acmeEvents.events.some((e) => e.event_id === orderEventMsg.event.event_id)).toBe(true);
 
     const pollRes = await worker.fetch(
-      new Request("https://learn-mcp-step-15.pp7149862.workers.dev/mcp", {
+      new Request("https://learn-mcp-step-15.mahadkhan.workers.dev/mcp", {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${aliceToken}` },
         body: JSON.stringify({ jsonrpc: "2.0", id: 2, method: "events/poll", params: { limit: 10 } }),
@@ -301,7 +301,7 @@ describe("Step 15: MCP Events, Transactional Outbox, SSRF & Deduplication", () =
     expect(betaEvents.events.some((e) => e.event_id === orderEventMsg.event.event_id)).toBe(false);
 
     const betaPollRes = await worker.fetch(
-      new Request("https://learn-mcp-step-15.pp7149862.workers.dev/mcp", {
+      new Request("https://learn-mcp-step-15.mahadkhan.workers.dev/mcp", {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${charlieToken}` },
         body: JSON.stringify({ jsonrpc: "2.0", id: 3, method: "events/poll", params: { limit: 20 } }),

@@ -1,4 +1,4 @@
-https://learn-mcp-step-15.pp7149862.workers.dev/mcp
+https://learn-mcp-step-15.mahadkhan.workers.dev/mcp
 
 ## Step 15 · MCP Events & Transactional Outbox
 
