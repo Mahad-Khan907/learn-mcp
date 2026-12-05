@@ -64,3 +64,4 @@ Deployed to Cloudflare Workers as `learn-mcp-step-02` with KV namespace binding:
 - **KV Namespace ID:** `fea96b7d89b045fa941e93ef09862500`
 - **Compatibility Date:** `2026-11-27` (with native Node.js compatibility)
 
+

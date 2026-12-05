@@ -69,3 +69,4 @@ Deployed to Cloudflare Workers as `learn-mcp-step-01`.
 3. Test Prompt in chat:
    > "Use @Stockroom greet tool to greet Mahad."
 
+
