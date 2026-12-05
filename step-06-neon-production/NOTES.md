@@ -1,4 +1,4 @@
-https://learn-mcp-step-06.pp7149862.workers.dev/mcp
+https://learn-mcp-step-06.mahadkhan.workers.dev/mcp
 
 # Step 06 Notes: Production Data Tools on Neon with Hyperdrive, Writes and Row-Level Security
 
