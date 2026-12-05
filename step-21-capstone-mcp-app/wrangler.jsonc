@@ -1,0 +1,96 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "learn-mcp-step-21",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-05",
+  "compatibility_flags": ["nodejs_compat"],
+  "observability": {
+    "enabled": true,
+    "head_sampling_rate": 1,
+    "logs": {
+      "enabled": true,
+      "head_sampling_rate": 1,
+      "invocation_logs": true
+    },
+    "traces": {
+      "enabled": true,
+      "head_sampling_rate": 1
+    }
+  },
+  "ai": {
+    "binding": "AI"
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "learn-mcp-auth",
+      "database_id": "97603bf4-d3b6-4aa2-8a3c-c2b73480a674"
+    }
+  ],
+  "kv_namespaces": [
+    {
+      "binding": "SETTINGS_KV",
+      "id": "9dbbb99f22924524af9a5f6c64f89b52"
+    }
+  ],
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "USER_STATE",
+        "class_name": "UserState"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": ["UserState"]
+    }
+  ],
+  "queues": {
+    "producers": [
+      {
+        "binding": "EVENTS_QUEUE",
+        "queue": "learn-mcp-step-21-events"
+      }
+    ],
+    "consumers": [
+      {
+        "queue": "learn-mcp-step-21-events",
+        "max_batch_size": 10,
+        "max_batch_timeout": 5,
+        "max_retries": 3,
+        "dead_letter_queue": "learn-mcp-step-21-events-dlq"
+      }
+    ]
+  },
+  "env": {
+    "staging": {
+      "name": "learn-mcp-step-21-staging",
+      "ai": {
+        "binding": "AI"
+      },
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "learn-mcp-auth",
+          "database_id": "97603bf4-d3b6-4aa2-8a3c-c2b73480a674"
+        }
+      ],
+      "kv_namespaces": [
+        {
+          "binding": "SETTINGS_KV",
+          "id": "9dbbb99f22924524af9a5f6c64f89b52"
+        }
+      ],
+      "durable_objects": {
+        "bindings": [
+          {
+            "name": "USER_STATE",
+            "class_name": "UserState"
+          }
+        ]
+      }
+    }
+  }
+}
