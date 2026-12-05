@@ -1,11 +1,11 @@
-https://learn-mcp-step-09.pp7149862.workers.dev/mcp
+https://learn-mcp-step-09.mahadkhan.workers.dev/mcp
 
 # Step 09 Notes: Generative UI with MCP Apps
 
 ## Live Endpoints
-- **MCP URL:** `https://learn-mcp-step-09.pp7149862.workers.dev/mcp`
-- **OAuth Discovery:** `https://learn-mcp-step-09.pp7149862.workers.dev/.well-known/oauth-authorization-server`
-- **Dynamic Client Registration:** `https://learn-mcp-step-09.pp7149862.workers.dev/oauth/register`
+- **MCP URL:** `https://learn-mcp-step-09.mahadkhan.workers.dev/mcp`
+- **OAuth Discovery:** `https://learn-mcp-step-09.mahadkhan.workers.dev/.well-known/oauth-authorization-server`
+- **Dynamic Client Registration:** `https://learn-mcp-step-09.mahadkhan.workers.dev/oauth/register`
 
 ---
 
