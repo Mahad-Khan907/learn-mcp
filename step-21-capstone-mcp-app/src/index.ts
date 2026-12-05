@@ -727,7 +727,6 @@ export function createInventoryServer() {
         supplier_id: z.string().max(64).optional().describe("Optional preferred supplier ID"),
       }),
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
-      _meta: { ui: { resourceUri: UI_URIS.poCard } },
     },
     async ({ sku, qty, supplier_id }) => {
       try {
@@ -1148,7 +1147,7 @@ export default {
           if (body.method === "tools/call" && typeof body.params?.name === "string") {
             calledToolName = body.params.name;
           }
-        } catch {}
+        } catch { }
       }
 
       const traceId = createTraceId();
