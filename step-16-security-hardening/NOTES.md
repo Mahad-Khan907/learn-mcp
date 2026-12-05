@@ -13,3 +13,4 @@ https://learn-mcp-step-16.mahadkhan.workers.dev/mcp
 - Learned how `createRequestStateCodec` binds confirmation state to user, company, tool, and canonical arguments so stateless servers cannot be replayed across tenants.
 - Faced local `UND_ERR_CONNECT_TIMEOUT` to Neon `us-east-2` during migration/testing; separated deterministic unit/mock security proofs from Neon-backed integration checks and verified edge deployment.
 - Next I will explore Step 17 testing, evals, and observability in the Workers runtime.
+

@@ -9,3 +9,4 @@ https://learn-mcp-step-12.mahadkhan.workers.dev/mcp
 - **Tools:** `bulk_import_orders` (splits CSV into batches of 50 wrapped in Step 7 tenant envelope `orgId`, `userId`, `requestId`) and `get_import_status` (returns `rows_done`, `rows_failed` with summarized reasons, and completion status for the signed-in user).
 - **Neon Migration:** `0013_order_imports.sql` (`imports` and `import_row_results` tables with `FORCE ROW LEVEL SECURITY` and `mcp_connector` grants).
 - **Looking Ahead (MCP File Uploads Extension):** Once MCP clients support the experimental File Uploads extension, `bulk_import_orders` can return a pre-signed Cloudflare R2 upload URL scoped under `org:<orgId>:imports/<importId>.csv` so large CSV files bypass the model context window completely and the Worker reads the object directly from R2 when queuing batches.
+

@@ -37,3 +37,4 @@ https://learn-mcp-step-10.mahadkhan.workers.dev/mcp
 - **What I learned:** How `@modelcontextprotocol/server/ext/skills` separates procedural know-how from tool schemas, how `cacheScope: "private"` and SHA-256 digests protect multi-tenant skills, and why admin-editable playbook fields must be rendered strictly as quoted data.
 - **What was hard and how I got past it:** Verifying the exact `GetSkillResult` structure (`skill.resources[0].digest` and `cacheScope`) from `@modelcontextprotocol/core/ext/skills` and keeping `splitSqlStatements` in `migrate.ts` happy without semicolons inside string literals.
 - **What I will learn next on my own:** How to persist per-user stateful drafts and rate limits with Cloudflare Durable Objects in Step 11.
+

@@ -51,3 +51,4 @@ https://learn-mcp-step-08.mahadkhan.workers.dev/mcp
 - **What I learned:** How to store 1,024-dimensional `bge-m3` embeddings directly inside Neon Postgres with `pgvector` under forced row-level security, cite exact document lines, abstain below a similarity threshold, and gate quality with a fixed retrieval eval set.
 - **What was hard and how I got past it:** Discovering that `AS RESTRICTIVE` policies from `0006` without a permissive policy caused `mcp_connector` to see 0 product rows; adding `0011_permissive_rls_policies.sql` fixed RLS for `mcp_connector` while keeping `app.tenant_id` fail-closed.
 - **What I will learn next on my own:** How to build interactive React MCP Apps widgets (`ui://` resources) on top of these tools in Step 09.
+

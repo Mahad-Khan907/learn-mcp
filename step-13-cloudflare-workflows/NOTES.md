@@ -12,3 +12,4 @@ https://learn-mcp-step-13.mahadkhan.workers.dev/mcp
   5. `verify-authority-and-publish`: re-checks D1 `member` table right before publishing so demoted admins or removed starters cannot publish (`status = 'refused'`).
 - **Tools:** `start_sales_report`, `get_report_status`, `approve_report`.
 - **Neon Migration:** `0014_sales_reports.sql` (`reports` table with `FORCE ROW LEVEL SECURITY` and `mcp_connector` grants).
+

@@ -34,3 +34,4 @@ https://learn-mcp-step-07.mahadkhan.workers.dev/mcp
 - **What I learned:** How to combine live D1 membership checks, a tier-based tenant router, tenant-scoped KV keys, and a `NOBYPASSRLS` PostgreSQL role inside real transactions so multi-tenant isolation holds across every layer.
 - **What was hard and how I got past it:** Discovering that `neondb_owner` in Neon has `BYPASSRLS` enabled (which silently skipped `FORCE ROW LEVEL SECURITY` during our cross-tenant test) and that `@neondatabase/serverless` HTTP queries run in separate requests; I solved both by creating the `mcp_connector` (`NOBYPASSRLS`) role and running `SET LOCAL ROLE` + `set_config` inside a `Pool` transaction.
 - **What I will learn next on my own:** How to wire pgvector semantic search under the same `withTenantDb` RLS boundary in Step 08.
+

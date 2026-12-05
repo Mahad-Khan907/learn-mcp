@@ -8,3 +8,4 @@ https://learn-mcp-step-11.mahadkhan.workers.dev/mcp
 - **Per-User Rate Limit:** Enforces max 20 write-tool calls per user per minute in `UserState`.
 - **24-Hour Alarm Cleanup:** `UserState.alarm()` clears stale drafts untouched for 24 hours.
 - **Auth:** Better Auth D1 schema (`learn-mcp-auth`) with Sign Up, Sign In, `HttpOnly` session caching, personal organization auto-provisioning, and RFC 7591 OAuth DCR.
+

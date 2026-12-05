@@ -32,3 +32,4 @@ https://learn-mcp-step-09.mahadkhan.workers.dev/mcp
 - **What I learned:** How MCP Apps separates tool data from `ui://` HTML resources using `text/html;profile=mcp-app` and how `App` (`ontoolresult`, `callServerTool`, `sendMessage`, `updateModelContext`, `getHostContext`) keeps widgets portable across Claude and ChatGPT.
 - **What was hard and how I got past it:** Bundling React + `@modelcontextprotocol/ext-apps` for Cloudflare Workers without `node:fs` at runtime; solved it with an `esbuild` build script (`npm run build:widgets`) that emits self-contained HTML constants into `src/widgets/generated.ts`.
 - **What I will learn next on my own:** How to expose reusable operational Skills over MCP in Step 10.
+

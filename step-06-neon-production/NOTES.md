@@ -129,3 +129,4 @@ Vitest test suite (`test/index.spec.ts`) passed 9 out of 9 tests with exit code 
 - Atomic order creation with unit price snapshotting.
 - Identical recoverable validation error when customer does not exist.
 - Cross-tenant isolation verification (Tenant `org_beta` sees 0 orders belonging to Tenant `org_acme`).
+
