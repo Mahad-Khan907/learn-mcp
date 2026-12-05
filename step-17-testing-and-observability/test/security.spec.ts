@@ -91,7 +91,7 @@ function createMutableD1() {
 
 describe("Step 16: Security Hardening & Threat Model Proofs", () => {
   const dbUrl = loadDatabaseUrl();
-  const origin = "https://learn-mcp-step-16.pp7149862.workers.dev";
+  const origin = "https://learn-mcp-step-16.mahadkhan.workers.dev";
   const secret = "step-16-auth-secret-32-chars-minimum!!";
   const reqStateSecret = "step-16-request-state-hmac-secret-32!!";
 
@@ -156,7 +156,7 @@ describe("Step 16: Security Hardening & Threat Model Proofs", () => {
       new Request(`${origin}/mcp`, {
         method: "POST",
         headers: {
-          Host: "learn-mcp-step-16.pp7149862.workers.dev",
+          Host: "learn-mcp-step-16.mahadkhan.workers.dev",
           Authorization: `Bearer ${wrongAudToken}`,
           "Content-Type": "application/json",
         },
@@ -220,7 +220,7 @@ describe("Step 16: Security Hardening & Threat Model Proofs", () => {
       new Request(`${origin}/mcp`, {
         method: "POST",
         headers: {
-          Host: "learn-mcp-step-16.pp7149862.workers.dev",
+          Host: "learn-mcp-step-16.mahadkhan.workers.dev",
           Authorization: `Bearer ${aliceToken}`,
           "Content-Type": "application/json",
           Accept: "application/json, text/event-stream",
@@ -247,7 +247,7 @@ describe("Step 16: Security Hardening & Threat Model Proofs", () => {
       new Request(`${origin}/mcp`, {
         method: "POST",
         headers: {
-          Host: "learn-mcp-step-16.pp7149862.workers.dev",
+          Host: "learn-mcp-step-16.mahadkhan.workers.dev",
           Authorization: `Bearer ${charlieToken}`,
           "Content-Type": "application/json",
           Accept: "application/json, text/event-stream",
@@ -273,7 +273,7 @@ describe("Step 16: Security Hardening & Threat Model Proofs", () => {
       new Request(`${origin}/mcp`, {
         method: "POST",
         headers: {
-          Host: "learn-mcp-step-16.pp7149862.workers.dev",
+          Host: "learn-mcp-step-16.mahadkhan.workers.dev",
           Authorization: `Bearer ${aliceToken}`,
           "Content-Type": "application/json",
           Accept: "application/json, text/event-stream",
@@ -298,7 +298,7 @@ describe("Step 16: Security Hardening & Threat Model Proofs", () => {
       new Request(`${origin}/mcp`, {
         method: "POST",
         headers: {
-          Host: "learn-mcp-step-16.pp7149862.workers.dev",
+          Host: "learn-mcp-step-16.mahadkhan.workers.dev",
           Authorization: `Bearer ${aliceToken}`,
           "Content-Type": "application/json",
           Accept: "application/json, text/event-stream",
@@ -387,7 +387,7 @@ describe("Step 16: Security Hardening & Threat Model Proofs", () => {
       new Request(`${origin}/mcp`, {
         method: "POST",
         headers: {
-          Host: "learn-mcp-step-16.pp7149862.workers.dev",
+          Host: "learn-mcp-step-16.mahadkhan.workers.dev",
           Authorization: `Bearer ${aliceToken}`,
           "Content-Type": "application/json",
           Accept: "application/json, text/event-stream",

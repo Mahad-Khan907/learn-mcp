@@ -51,7 +51,7 @@ function createMockD1() {
 
 describe("Step 17: Testing, Evals, Structured Observability & Integration", () => {
   const dbUrl = loadDatabaseUrl();
-  const origin = "https://learn-mcp-step-17.pp7149862.workers.dev";
+  const origin = "https://learn-mcp-step-17.mahadkhan.workers.dev";
   const secret = "step-17-test-secret-32-chars-minimum!!";
 
   it("emits structured JSON tool_call logs and custom spans without secrets", async () => {
@@ -100,7 +100,7 @@ describe("Step 17: Testing, Evals, Structured Observability & Integration", () =
       new Request(`${origin}/mcp`, {
         method: "POST",
         headers: {
-          Host: "learn-mcp-step-17.pp7149862.workers.dev",
+          Host: "learn-mcp-step-17.mahadkhan.workers.dev",
           Authorization: `Bearer ${token}`,
           "Content-Type": "application/json",
           Accept: "application/json, text/event-stream",
@@ -131,7 +131,7 @@ describe("Step 17: Testing, Evals, Structured Observability & Integration", () =
       new Request(`${origin}/mcp`, {
         method: "POST",
         headers: {
-          Host: "learn-mcp-step-17.pp7149862.workers.dev",
+          Host: "learn-mcp-step-17.mahadkhan.workers.dev",
           Authorization: `Bearer ${aliceToken}`,
           "Content-Type": "application/json",
           Accept: "application/json, text/event-stream",
@@ -147,7 +147,7 @@ describe("Step 17: Testing, Evals, Structured Observability & Integration", () =
       new Request(`${origin}/mcp`, {
         method: "POST",
         headers: {
-          Host: "learn-mcp-step-17.pp7149862.workers.dev",
+          Host: "learn-mcp-step-17.mahadkhan.workers.dev",
           Authorization: `Bearer ${charlieToken}`,
           "Content-Type": "application/json",
           Accept: "application/json, text/event-stream",
