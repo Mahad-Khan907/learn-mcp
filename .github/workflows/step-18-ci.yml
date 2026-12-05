@@ -51,7 +51,7 @@ jobs:
         run: npm run deploy:staging
       - name: Run evals against staging
         env:
-          STAGING_MCP_URL: https://learn-mcp-step-18-staging.pp7149862.workers.dev/mcp
+          STAGING_MCP_URL: https://learn-mcp-step-18-staging.mahadkhan.workers.dev/mcp
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           MCP_TEST_TOKEN: ${{ secrets.MCP_TEST_TOKEN }}
         run: npm run evals
