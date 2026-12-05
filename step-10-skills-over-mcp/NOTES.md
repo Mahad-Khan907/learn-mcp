@@ -1,4 +1,4 @@
-https://learn-mcp-step-10.pp7149862.workers.dev/mcp
+https://learn-mcp-step-10.mahadkhan.workers.dev/mcp
 
 # Step 10 Notes: Skills over MCP
 
@@ -8,9 +8,9 @@ https://learn-mcp-step-10.pp7149862.workers.dev/mcp
 ---
 
 ## Live Endpoints
-- **MCP URL:** `https://learn-mcp-step-10.pp7149862.workers.dev/mcp`
-- **OAuth Discovery:** `https://learn-mcp-step-10.pp7149862.workers.dev/.well-known/oauth-authorization-server`
-- **Dynamic Client Registration:** `https://learn-mcp-step-10.pp7149862.workers.dev/oauth/register`
+- **MCP URL:** `https://learn-mcp-step-10.mahadkhan.workers.dev/mcp`
+- **OAuth Discovery:** `https://learn-mcp-step-10.mahadkhan.workers.dev/.well-known/oauth-authorization-server`
+- **Dynamic Client Registration:** `https://learn-mcp-step-10.mahadkhan.workers.dev/oauth/register`
 
 ---
 
