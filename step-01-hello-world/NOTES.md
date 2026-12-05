@@ -1,9 +1,9 @@
-https://learn-mcp-step-01.pp7149862.workers.dev/mcp
+https://learn-mcp-step-01.mahadkhan.workers.dev/mcp
 
 # Step 01: Hello World - Notes
 
 **Live MCP Server URL:**  
-`https://learn-mcp-step-01.pp7149862.workers.dev/mcp`
+`https://learn-mcp-step-01.mahadkhan.workers.dev/mcp`
 
 ---
 
@@ -58,14 +58,14 @@ Deployed to Cloudflare Workers as `learn-mcp-step-01`.
 2. Click **Add custom connector**.
 3. Name: `Stockroom Sales Assistant`
 4. Transport: `HTTP`
-5. Server URL: `https://learn-mcp-step-01.pp7149862.workers.dev/mcp`
+5. Server URL: `https://learn-mcp-step-01.mahadkhan.workers.dev/mcp`
 6. Test Prompt:
    > "Please use the Stockroom sales assistant tools to greet Mahad and check the current time in UTC."
 
 ### B. ChatGPT (Custom MCP Server)
 1. Open **Settings** → **Connected accounts** or **Custom MCP servers**.
 2. Add a new server:
-   - Server URL: `https://learn-mcp-step-01.pp7149862.workers.dev/mcp`
+   - Server URL: `https://learn-mcp-step-01.mahadkhan.workers.dev/mcp`
 3. Test Prompt in chat:
    > "Use @Stockroom greet tool to greet Mahad."
 
