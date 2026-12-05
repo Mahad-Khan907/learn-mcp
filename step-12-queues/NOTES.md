@@ -1,4 +1,4 @@
-https://learn-mcp-step-12.pp7149862.workers.dev/mcp
+https://learn-mcp-step-12.mahadkhan.workers.dev/mcp
 
 ## Step 12: Background Work with Cloudflare Queues
 
