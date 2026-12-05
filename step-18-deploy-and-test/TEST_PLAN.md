@@ -1,7 +1,7 @@
 # Cross-Client Manual Test Plan — Stockroom MCP Server (`learn-mcp-step-18`)
 
-**Production Endpoint:** `https://learn-mcp-step-18.pp7149862.workers.dev/mcp`  
-**Staging Endpoint:** `https://learn-mcp-step-18-staging.pp7149862.workers.dev/mcp`
+**Production Endpoint:** `https://learn-mcp-step-18.mahadkhan.workers.dev/mcp`  
+**Staging Endpoint:** `https://learn-mcp-step-18-staging.mahadkhan.workers.dev/mcp`
 
 ## 1. OAuth 2.1 + PKCE & Multi-Tenant Sign-In
 | Check | claude.ai | Claude Desktop | ChatGPT (Custom MCP) |

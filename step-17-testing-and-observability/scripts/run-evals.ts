@@ -110,7 +110,7 @@ async function runReadOnlyConnectorPass(apiKey?: string, mcpUrl?: string) {
 
 async function main() {
   const apiKey = process.env.ANTHROPIC_API_KEY;
-  const mcpUrl = process.env.STAGING_MCP_URL || "https://learn-mcp-step-17.pp7149862.workers.dev/mcp";
+  const mcpUrl = process.env.STAGING_MCP_URL || "https://learn-mcp-step-17.mahadkhan.workers.dev/mcp";
   await runChoiceOnlyEval(apiKey, mcpUrl);
   await runReadOnlyConnectorPass(apiKey, mcpUrl);
 }

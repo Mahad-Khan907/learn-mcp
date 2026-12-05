@@ -26,7 +26,7 @@ npx wrangler rollback --message "Emergency rollback to previous healthy version"
 ```
 Verify health immediately after rollback:
 ```bash
-curl -s https://learn-mcp-step-18.pp7149862.workers.dev/ | head -n 5
+curl -s https://learn-mcp-step-18.mahadkhan.workers.dev/ | head -n 5
 ```
 
 ## 4. Post-Release Observability Checks

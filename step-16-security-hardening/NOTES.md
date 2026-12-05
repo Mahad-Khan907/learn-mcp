@@ -1,4 +1,4 @@
-https://learn-mcp-step-16.pp7149862.workers.dev/mcp
+https://learn-mcp-step-16.mahadkhan.workers.dev/mcp
 
 ## Step 16 · Security Hardening for MCP Servers
 

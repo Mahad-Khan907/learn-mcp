@@ -1,9 +1,9 @@
-https://learn-mcp-step-02.pp7149862.workers.dev/mcp
+https://learn-mcp-step-02.mahadkhan.workers.dev/mcp
 
 # Step 02: Designing Good Tools - Notes
 
 **Live MCP Server URL:**  
-`https://learn-mcp-step-02.pp7149862.workers.dev/mcp`
+`https://learn-mcp-step-02.mahadkhan.workers.dev/mcp`
 
 ---
 

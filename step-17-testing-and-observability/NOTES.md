@@ -1,4 +1,4 @@
-https://learn-mcp-step-17.pp7149862.workers.dev/mcp
+https://learn-mcp-step-17.mahadkhan.workers.dev/mcp
 
 ## Step 17 · Testing, Evals, Structured Observability & Architecture Boundaries
 

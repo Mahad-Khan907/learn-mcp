@@ -1,4 +1,4 @@
-https://learn-mcp-step-05.pp7149862.workers.dev/mcp
+https://learn-mcp-step-05.mahadkhan.workers.dev/mcp
 
 # Step 05 Notes: Relational Databases and Normal Forms with Neon
 

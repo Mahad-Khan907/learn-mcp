@@ -1,10 +1,10 @@
-https://learn-mcp-step-03.pp7149862.workers.dev/mcp
+https://learn-mcp-step-03.mahadkhan.workers.dev/mcp
 
 # Step 03 Notes: Resources and Prompts — The Other Two MCP Primitives
 
 ## Live Remote MCP Server
-- **Live Endpoint URL:** `https://learn-mcp-step-03.pp7149862.workers.dev/mcp`
-- **Health Check URL:** `https://learn-mcp-step-03.pp7149862.workers.dev/`
+- **Live Endpoint URL:** `https://learn-mcp-step-03.mahadkhan.workers.dev/mcp`
+- **Health Check URL:** `https://learn-mcp-step-03.mahadkhan.workers.dev/`
 - **Worker Name:** `learn-mcp-step-03`
 - **Cloudflare KV Namespace Binding:** `NOTES` (ID: `fea96b7d89b045fa941e93ef09862500`)
 
@@ -83,7 +83,7 @@ All 4 test suites pass, verifying health endpoints, resource listing/reading, pr
 ### Testing in Claude (claude.ai / Claude Desktop)
 1. In Claude settings under **Connectors / MCP Servers**, add the remote endpoint:
    - **Name:** Stockroom Step 03
-   - **URL:** `https://learn-mcp-step-03.pp7149862.workers.dev/mcp`
+   - **URL:** `https://learn-mcp-step-03.mahadkhan.workers.dev/mcp`
 2. Test Prompt 1 (Create note & test resource):
    > "Create a customer note titled 'Quarterly Review' with content 'Client requested a 15% volume discount for Q1 renewal' and tag 'pricing'."
 3. Test Prompt 2 (Prompt workflow):
@@ -91,14 +91,14 @@ All 4 test suites pass, verifying health endpoints, resource listing/reading, pr
 
 ### Testing in ChatGPT
 1. In ChatGPT settings / Custom Actions / Developer Connectors, add:
-   - **URL:** `https://learn-mcp-step-03.pp7149862.workers.dev/mcp`
+   - **URL:** `https://learn-mcp-step-03.mahadkhan.workers.dev/mcp`
 2. Test Prompt:
    > "Check available customer notes using Stockroom Step 03 and give me a summary of any pending items."
 
 ### Testing with MCP Inspector
 If a web client does not render the resources or prompts picker:
 ```bash
-npx @modelcontextprotocol/inspector https://learn-mcp-step-03.pp7149862.workers.dev/mcp
+npx @modelcontextprotocol/inspector https://learn-mcp-step-03.mahadkhan.workers.dev/mcp
 ```
 Open `http://localhost:5173` in your browser:
 - Switch to the **Resources** tab: Click **List Resources** and observe `note://{id}` templates.

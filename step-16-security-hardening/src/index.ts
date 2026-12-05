@@ -304,7 +304,7 @@ export async function createAccessToken(
 ): Promise<string> {
   const header = { alg: "HS256", typ: "JWT" };
   const exp = payload.exp || Math.floor(Date.now() / 1000) + 86400;
-  const iss = payload.iss || "https://learn-mcp-step-16.pp7149862.workers.dev";
+  const iss = payload.iss || "https://learn-mcp-step-16.mahadkhan.workers.dev";
   const aud = payload.aud || `${iss}/mcp`;
   const scope = payload.scope || "openid profile email mcp:all mcp:read mcp:write mcp:admin offline_access";
   const fullPayload = { ...payload, iss, aud, scope, exp };

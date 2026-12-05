@@ -1,4 +1,4 @@
-https://learn-mcp-step-08.pp7149862.workers.dev/mcp
+https://learn-mcp-step-08.mahadkhan.workers.dev/mcp
 
 # Step 08 Notes: Search by Meaning with pgvector — Answers That Cite or Abstain
 
@@ -8,9 +8,9 @@ https://learn-mcp-step-08.pp7149862.workers.dev/mcp
 ---
 
 ## Live Endpoints
-- **MCP URL:** `https://learn-mcp-step-08.pp7149862.workers.dev/mcp`
-- **OAuth Discovery:** `https://learn-mcp-step-08.pp7149862.workers.dev/.well-known/oauth-authorization-server`
-- **Dynamic Client Registration:** `https://learn-mcp-step-08.pp7149862.workers.dev/oauth/register`
+- **MCP URL:** `https://learn-mcp-step-08.mahadkhan.workers.dev/mcp`
+- **OAuth Discovery:** `https://learn-mcp-step-08.mahadkhan.workers.dev/.well-known/oauth-authorization-server`
+- **Dynamic Client Registration:** `https://learn-mcp-step-08.mahadkhan.workers.dev/oauth/register`
 
 ---
 
