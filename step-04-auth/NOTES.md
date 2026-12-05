@@ -1,12 +1,12 @@
-https://learn-mcp-step-04.pp7149862.workers.dev/mcp
+https://learn-mcp-step-04.mahadkhan.workers.dev/mcp
 
 # Step 04 Notes: Adding Authorization with Better Auth and D1 (Milestone 1)
 
 ## Live Remote MCP Server
-- **Live Endpoint URL:** `https://learn-mcp-step-04.pp7149862.workers.dev/mcp`
-- **Health Check URL:** `https://learn-mcp-step-04.pp7149862.workers.dev/`
-- **Protected Resource Metadata:** `https://learn-mcp-step-04.pp7149862.workers.dev/.well-known/oauth-protected-resource`
-- **Authorization Server Metadata:** `https://learn-mcp-step-04.pp7149862.workers.dev/.well-known/oauth-authorization-server`
+- **Live Endpoint URL:** `https://learn-mcp-step-04.mahadkhan.workers.dev/mcp`
+- **Health Check URL:** `https://learn-mcp-step-04.mahadkhan.workers.dev/`
+- **Protected Resource Metadata:** `https://learn-mcp-step-04.mahadkhan.workers.dev/.well-known/oauth-protected-resource`
+- **Authorization Server Metadata:** `https://learn-mcp-step-04.mahadkhan.workers.dev/.well-known/oauth-authorization-server`
 - **Worker Name:** `learn-mcp-step-04`
 - **Database (Cloudflare D1):** `learn-mcp-auth` (`97603bf4-d3b6-4aa2-8a3c-c2b73480a674`)
 - **Storage (Cloudflare KV):** `NOTES` (`fea96b7d89b045fa941e93ef09862500`)
@@ -104,7 +104,7 @@ All 6 test suites pass, verifying:
 ### Connecting & Testing in Claude (claude.ai / Claude Desktop)
 1. In settings, under **MCP Connectors**, add:
    - **Name:** Stockroom Enterprise Step 04
-   - **URL:** `https://learn-mcp-step-04.pp7149862.workers.dev/mcp`
+   - **URL:** `https://learn-mcp-step-04.mahadkhan.workers.dev/mcp`
 2. Claude will detect the 401 challenge and show a **Connect / Sign In** button.
 3. Clicking it opens the authorization consent page. Select **Alice Admin (Acme Corporation)**.
 4. After redirecting back to Claude:
@@ -114,7 +114,7 @@ All 6 test suites pass, verifying:
 
 ### Connecting & Testing in ChatGPT
 1. Add Custom MCP Server:
-   - **URL:** `https://learn-mcp-step-04.pp7149862.workers.dev/mcp`
+   - **URL:** `https://learn-mcp-step-04.mahadkhan.workers.dev/mcp`
 2. Authenticate through the OAuth prompt and run the test prompts.
 
 ---
