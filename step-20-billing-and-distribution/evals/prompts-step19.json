@@ -1,0 +1,22 @@
+[
+  { "id": 1, "intent": "Executive KPIs", "prompt": "How are we doing overall? Show our headline sales KPIs and threshold progress.", "expected_tool": "get_sales_kpis", "expected_widget": "ui://widgets/kpi-card.html" },
+  { "id": 2, "intent": "Annual KPI Snapshot", "prompt": "Give me our 2026 sales KPI card with average order value and top customer.", "expected_tool": "get_sales_kpis", "expected_widget": "ui://widgets/kpi-card.html" },
+  { "id": 3, "intent": "Operations Overview", "prompt": "Show my pending imports, active draft order, and recent report runs in one screen.", "expected_tool": "get_workspace_overview", "expected_widget": "ui://widgets/sales-dashboard.html" },
+  { "id": 4, "intent": "Workspace Pulse", "prompt": "Give me a live operations dashboard of our current sales workspace.", "expected_tool": "get_workspace_overview", "expected_widget": "ui://widgets/sales-dashboard.html" },
+  { "id": 5, "intent": "Monthly Revenue Trend", "prompt": "How did we do by month? Plot our monthly revenue trend.", "expected_tool": "get_sales_summary", "expected_widget": "ui://widgets/sales-chart.html" },
+  { "id": 6, "intent": "Top Products Chart", "prompt": "Which products are driving the most sales revenue?", "expected_tool": "get_sales_summary", "expected_widget": "ui://widgets/sales-chart.html" },
+  { "id": 7, "intent": "Top Customers Chart", "prompt": "Compare revenue across our top customers in a chart.", "expected_tool": "get_sales_summary", "expected_widget": "ui://widgets/sales-chart.html" },
+  { "id": 8, "intent": "Recent Orders Table", "prompt": "Show the 10 most recent orders in a searchable table.", "expected_tool": "list_orders", "expected_widget": "ui://widgets/orders-table.html" },
+  { "id": 9, "intent": "Customer Orders Drilldown", "prompt": "List all orders for customer CUST-001.", "expected_tool": "list_orders", "expected_widget": "ui://widgets/orders-table.html" },
+  { "id": 10, "intent": "Product Orders Drilldown", "prompt": "Show recent orders containing PROD-SENS-A1.", "expected_tool": "list_orders", "expected_widget": "ui://widgets/orders-table.html" },
+  { "id": 11, "intent": "Interactive Order Entry", "prompt": "Open the order entry form so I can submit a new order.", "expected_tool": "open_order_form", "expected_widget": "ui://widgets/order-form.html" },
+  { "id": 12, "intent": "Quick Order Creation", "prompt": "Create an order for CUST-001 with 2 units of PROD-BRKT-KT today.", "expected_tool": "create_order", "expected_widget": null },
+  { "id": 13, "intent": "Annual Report Task", "prompt": "Generate the 2026 annual sales report and show task progress.", "expected_tool": "generate_sales_report", "expected_widget": "ui://widgets/task-status.html" },
+  { "id": 14, "intent": "Report Status Check", "prompt": "Check the status of sales report run RPT-1001.", "expected_tool": "get_report_status", "expected_widget": "ui://widgets/task-status.html" },
+  { "id": 15, "intent": "Report Approval", "prompt": "Approve and publish sales report RPT-1001.", "expected_tool": "approve_report", "expected_widget": "ui://widgets/task-status.html" },
+  { "id": 16, "intent": "Semantic Product Lookup", "prompt": "Find wireless industrial sensor products in our catalog.", "expected_tool": "find_products", "expected_widget": null },
+  { "id": 17, "intent": "Sales Policy Check", "prompt": "What is our company return policy and discount approval rule?", "expected_tool": "search_sales_policy", "expected_widget": null },
+  { "id": 18, "intent": "Draft Order Inspection", "prompt": "Show what is currently in my draft order.", "expected_tool": "view_draft", "expected_widget": null },
+  { "id": 19, "intent": "Recent Business Events", "prompt": "Show recent order.created and sales.threshold_reached events.", "expected_tool": "list_recent_events", "expected_widget": null },
+  { "id": 20, "intent": "Security Audit Review", "prompt": "Show the latest security audit log entries for our company.", "expected_tool": "list_audit_logs", "expected_widget": null }
+]

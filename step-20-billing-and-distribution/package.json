@@ -1,0 +1,47 @@
+{
+  "name": "learn-mcp-step-20",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build:widgets": "npx tsx scripts/build-widgets.ts",
+    "dev": "npm run build:widgets && wrangler dev",
+    "deploy": "npm run build:widgets && wrangler deploy",
+    "deploy:dev": "npm run build:widgets && wrangler deploy --env dev",
+    "deploy:staging": "npm run build:widgets && wrangler deploy --env staging",
+    "deploy:production": "npm run build:widgets && wrangler deploy",
+    "rollback": "wrangler rollback",
+    "typecheck": "npm run build:widgets && wrangler types && tsc",
+    "migrate": "npx tsx db/migrate.ts",
+    "embed": "npx tsx db/embed.ts",
+    "test": "npm run build:widgets && vitest run --test-timeout=60000",
+    "evals": "npx tsx scripts/run-evals.ts",
+    "check:arch": "bash scripts/check-architecture.sh"
+  },
+  "dependencies": {
+    "@better-auth/mcp": "^1.7.28",
+    "@better-auth/oauth-provider": "^1.7.28",
+    "@modelcontextprotocol/ext-apps": "^1.0.1",
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "@modelcontextprotocol/server": "^2.4.0",
+    "@neondatabase/serverless": "^0.10.4",
+    "agents": "^0.34.1",
+    "better-auth": "^1.7.28",
+    "kysely": "^0.27.6",
+    "kysely-d1": "^0.3.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "zod": "^4.0.0"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261123.1",
+    "@types/node": "^24.18.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "esbuild": "^0.25.0",
+    "tsx": "^4.19.2",
+    "typescript": "^7.0.2",
+    "vitest": "^3.0.7",
+    "wrangler": "^4.168.0"
+  }
+}
