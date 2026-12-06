@@ -120,7 +120,7 @@ All 6 test suites pass, verifying:
 ---
 
 ## Milestone 1 Defence Video
-- **Video URL:** <YOUR_UNLISTED_YOUTUBE_OR_LOOM_LINK_HERE>
+- **Video URL:** https://youtu.be/rSLuMvZDI0U?si=Ct6OXvLpeh7CwZbX
 - **Walkthrough Duration:** Under 5 minutes
 - **Topics Covered:** Working demo, end-to-end tool trace, tenant-isolation architectural decision, and live database role check.
 
