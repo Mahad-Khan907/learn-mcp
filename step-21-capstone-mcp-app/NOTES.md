@@ -53,7 +53,7 @@ flowchart LR
 - Ran all 25 prompts in `evals/prompts.json` via `npm run evals` (25/25 tool & widget intent matches passed) and verified live in Claude & ChatGPT (`claude.png`, `chatgpt.png`).
 
 ### Deferred Videos
-- **Project Defence Video (<= 10 min):** `[DEFENCE_VIDEO_URL_PENDING]`
+- **Project Defence Video (<= 10 min):** https://youtu.be/eF7lNnAqNZA?si=GzTXszRp4DaiS1DZ
 - **Client Demo Video (<= 3 min):** `[DEMO_VIDEO_URL_PENDING]`
 
 ### Reflection
