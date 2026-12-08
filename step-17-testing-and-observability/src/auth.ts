@@ -57,7 +57,7 @@ export async function createBetterAuth(db: D1Database, secret: string, baseURL: 
   if (!secret || secret.length < 16) {
     throw new Error("BETTER_AUTH_SECRET is required and must be at least 16 characters");
   }
-  const { betterAuth } = await import("better-auth/minimal");
+  const { betterAuth } = await import("better-auth");
   const { organization } = await import("better-auth/plugins/organization");
   return betterAuth({
     database: {
