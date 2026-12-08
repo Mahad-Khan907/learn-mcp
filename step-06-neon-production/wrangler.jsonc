@@ -3,7 +3,6 @@
   "name": "learn-mcp-step-06",
   "main": "src/index.ts",
   "compatibility_date": "2026-11-28",
-  "compatibility_flags": ["nodejs_compat"],
   "d1_databases": [
     {
       "binding": "DB",

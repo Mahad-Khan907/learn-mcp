@@ -124,3 +124,7 @@ All 6 test suites pass, verifying:
 - **Walkthrough Duration:** Under 5 minutes
 - **Topics Covered:** Working demo, end-to-end tool trace, tenant-isolation architectural decision, and live database role check.
 
+## Reflection
+- **What I learned:** How OAuth 2.1 + PKCE binds a caller's user and organization identity to every MCP request via Cloudflare D1.
+- **What was hard and how I got past it:** Ensuring PKCE S256 verification and strict refresh-token rotation without leaving any demo shortcuts; solved by enforcing server-side verification rows.
+- **What I will learn next on my own:** Modeling normalized relational business data in Neon Postgres.

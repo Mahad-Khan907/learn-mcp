@@ -1,3 +1,6 @@
+import { Kysely } from "kysely";
+import { D1Dialect } from "kysely-d1";
+
 export interface TokenClaims {
   userId: string;
   orgId: string;
@@ -50,13 +53,37 @@ async function getCryptoKey(secret: string): Promise<CryptoKey> {
   );
 }
 
+export async function createBetterAuth(db: D1Database, secret: string, baseURL: string) {
+  if (!secret || secret.length < 16) {
+    throw new Error("BETTER_AUTH_SECRET is required and must be at least 16 characters");
+  }
+  const { betterAuth } = await import("better-auth/minimal");
+  const { organization } = await import("better-auth/plugins/organization");
+  return betterAuth({
+    database: {
+      db: new Kysely({ dialect: new D1Dialect({ database: db }) }),
+      type: "sqlite",
+    },
+    secret,
+    baseURL,
+    emailAndPassword: { enabled: true },
+    plugins: [organization()],
+  });
+}
+
 export async function createAccessToken(
   payload: TokenClaims & { exp?: number; iss?: string; aud?: string | string[]; scope?: string },
   secret: string
 ): Promise<string> {
+  if (!secret || secret.length < 16) {
+    throw new Error("BETTER_AUTH_SECRET is required");
+  }
   const header = { alg: "HS256", typ: "JWT" };
   const exp = payload.exp || Math.floor(Date.now() / 1000) + 86400;
-  const iss = payload.iss || "https://learn-mcp-step-16.mahadkhan.workers.dev";
+  if (!payload.iss) {
+    throw new Error("Token issuer (iss) is required");
+  }
+  const iss = payload.iss;
   const aud = payload.aud || `${iss}/mcp`;
   const scope = payload.scope || "openid profile email mcp:all mcp:read mcp:write mcp:admin offline_access";
   const fullPayload = { ...payload, iss, aud, scope, exp };
@@ -267,61 +294,17 @@ export async function createD1Session(
   return token;
 }
 
-export async function ensureDemoAccounts(db: D1Database): Promise<void> {
-  try {
-    const existing = await db.prepare(`SELECT id FROM user WHERE id = 'usr_alice'`).first();
-    if (existing) {
-      // Ensure credential account rows exist for demo users
-      const acc = await db
-        .prepare(`SELECT id FROM account WHERE userId = 'usr_alice' AND providerId = 'credential'`)
-        .first();
-      if (acc) return;
-    }
-
-    const now = Date.now();
-    await db
-      .prepare(`INSERT OR IGNORE INTO organization (id, name, slug, createdAt) VALUES (?, ?, ?, ?)`)
-      .bind("org_acme", "Acme Corporation", "acme", now)
-      .run();
-    await db
-      .prepare(`INSERT OR IGNORE INTO organization (id, name, slug, createdAt) VALUES (?, ?, ?, ?)`)
-      .bind("org_beta", "Beta Industries", "beta", now)
-      .run();
-
-    const demoUsers = [
-      { id: "usr_alice", name: "Alice Admin", email: "alice@acme.com", orgId: "org_acme", role: "admin", memId: "mem_alice" },
-      { id: "usr_bob", name: "Bob Sales", email: "bob@acme.com", orgId: "org_acme", role: "member", memId: "mem_bob" },
-      { id: "usr_charlie", name: "Charlie Beta", email: "charlie@beta.com", orgId: "org_beta", role: "admin", memId: "mem_charlie" },
-    ];
-
-    const demoHash = await hashPassword("DemoPass123!");
-
-    for (const u of demoUsers) {
-      await db
-        .prepare(
-          `INSERT OR IGNORE INTO user (id, name, email, emailVerified, createdAt, updatedAt) VALUES (?, ?, ?, 1, ?, ?)`
-        )
-        .bind(u.id, u.name, u.email, now, now)
-        .run();
-
-      await db
-        .prepare(
-          `INSERT OR IGNORE INTO member (id, organizationId, userId, role, createdAt) VALUES (?, ?, ?, ?, ?)`
-        )
-        .bind(u.memId, u.orgId, u.id, u.role, now)
-        .run();
-
-      await db
-        .prepare(
-          `INSERT OR IGNORE INTO account (id, accountId, providerId, userId, password, createdAt, updatedAt)
-           VALUES (?, ?, 'credential', ?, ?, ?, ?)`
-        )
-        .bind(`acc_${u.id}`, u.email, u.id, demoHash, now, now)
-        .run();
-    }
-  } catch {
-    // Non-fatal in mock DBs without full Better Auth schema
+export async function verifyPkceS256(codeVerifier: string, codeChallenge: string): Promise<boolean> {
+  if (!codeVerifier || !codeChallenge) return false;
+  if (codeVerifier.length < 43 || codeVerifier.length > 128) return false;
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(codeVerifier));
+  const computed = base64UrlEncode(new Uint8Array(digest));
+  if (computed.length !== codeChallenge.length) return false;
+  let diff = 0;
+  for (let i = 0; i < computed.length; i++) {
+    diff |= computed.charCodeAt(i) ^ codeChallenge.charCodeAt(i);
   }
+  return diff === 0;
 }
 
 interface OAuthParams {
@@ -687,6 +670,18 @@ export async function handleOAuthRoutes(
   const url = new URL(request.url);
   const isHttps = url.protocol === "https:";
 
+  if (!secret || secret.length < 16) {
+    return new Response(
+      JSON.stringify({ error: "server_error", error_description: "BETTER_AUTH_SECRET is not configured" }),
+      { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+    );
+  }
+
+  if (url.pathname.startsWith("/api/auth/")) {
+    const auth = await createBetterAuth(db, secret, origin);
+    return auth.handler(request);
+  }
+
   if (
     url.pathname === "/.well-known/oauth-protected-resource" ||
     url.pathname === "/.well-known/oauth-protected-resource/mcp"
@@ -793,50 +788,39 @@ export async function handleOAuthRoutes(
   }
 
   if (url.pathname === "/oauth/signin" && request.method === "POST") {
-    await ensureDemoAccounts(db);
     const formData = await request.formData();
     const params = extractOAuthParams(url, formData);
-    const demoUser = (formData.get("demo_user") as string | null)?.trim();
+    const email = ((formData.get("email") as string | null) || "").trim().toLowerCase();
+    const password = (formData.get("password") as string | null) || "";
 
-    let userId = "";
-    let activeOrgId: string | null = null;
+    const userRow = await db
+      .prepare(`SELECT id, email, name FROM user WHERE LOWER(email) = ?`)
+      .bind(email)
+      .first<{ id: string; email: string; name: string }>();
 
-    if (demoUser === "alice" || demoUser === "bob" || demoUser === "charlie") {
-      userId = `usr_${demoUser}`;
-      activeOrgId = demoUser === "charlie" ? "org_beta" : "org_acme";
-    } else {
-      const email = ((formData.get("email") as string | null) || "").trim().toLowerCase();
-      const password = (formData.get("password") as string | null) || "";
+    const accRow = userRow
+      ? await db
+          .prepare(`SELECT password FROM account WHERE userId = ? AND providerId = 'credential'`)
+          .bind(userRow.id)
+          .first<{ password: string | null }>()
+      : null;
 
-      const userRow = await db
-        .prepare(`SELECT id, email, name FROM user WHERE LOWER(email) = ?`)
-        .bind(email)
-        .first<{ id: string; email: string; name: string }>();
-
-      const accRow = userRow
-        ? await db
-            .prepare(`SELECT password FROM account WHERE userId = ? AND providerId = 'credential'`)
-            .bind(userRow.id)
-            .first<{ password: string | null }>()
-        : null;
-
-      if (!userRow || !accRow?.password || !(await verifyPassword(password, accRow.password))) {
-        return new Response(
-          renderSignInSignUpPage(params, options, "signin", "Invalid email or password. Please try again."),
-          {
-            status: 401,
-            headers: { ...corsHeaders, "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" },
-          }
-        );
-      }
-
-      userId = userRow.id;
-      const firstOrg = await db
-        .prepare(`SELECT organizationId FROM member WHERE userId = ? LIMIT 1`)
-        .bind(userId)
-        .first<{ organizationId: string }>();
-      activeOrgId = firstOrg?.organizationId || null;
+    if (!userRow || !accRow?.password || !(await verifyPassword(password, accRow.password))) {
+      return new Response(
+        renderSignInSignUpPage(params, options, "signin", "Invalid email or password. Please try again."),
+        {
+          status: 401,
+          headers: { ...corsHeaders, "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" },
+        }
+      );
     }
+
+    const userId = userRow.id;
+    const firstOrg = await db
+      .prepare(`SELECT organizationId FROM member WHERE userId = ? LIMIT 1`)
+      .bind(userId)
+      .first<{ organizationId: string }>();
+    const activeOrgId = firstOrg?.organizationId || null;
 
     const sessionToken = await createD1Session(db, userId, activeOrgId, request);
     const nextUrl = `${origin}/oauth/authorize?${buildOAuthQuery(params)}`;
@@ -851,7 +835,6 @@ export async function handleOAuthRoutes(
   }
 
   if (url.pathname === "/oauth/signup" && request.method === "POST") {
-    await ensureDemoAccounts(db);
     const formData = await request.formData();
     const params = extractOAuthParams(url, formData);
     const name = ((formData.get("name") as string | null) || "").trim();
@@ -958,7 +941,6 @@ export async function handleOAuthRoutes(
   }
 
   if (url.pathname === "/oauth/authorize" && request.method === "GET") {
-    await ensureDemoAccounts(db);
     const params = extractOAuthParams(url);
     const session = await getSessionFromRequest(request, db);
 
@@ -993,7 +975,6 @@ export async function handleOAuthRoutes(
   }
 
   if (url.pathname === "/oauth/authorize" && request.method === "POST") {
-    await ensureDemoAccounts(db);
     const formData = await request.formData();
     const params = extractOAuthParams(url, formData);
     const action = (formData.get("action") as string | null) || "authorize";
@@ -1016,53 +997,31 @@ export async function handleOAuthRoutes(
 
     const session = await getSessionFromRequest(request, db);
     const requestedOrgId = (formData.get("org_id") as string | null) || "";
-    const legacyUser = (formData.get("user") as string | null) || "";
 
-    if (session) {
-      userId = session.userId;
-      email = session.email;
-      name = session.name;
-
-      const targetOrgId = requestedOrgId || session.activeOrganizationId || "";
-      const membership = targetOrgId
-        ? await db
-            .prepare(`SELECT organizationId, role FROM member WHERE userId = ? AND organizationId = ?`)
-            .bind(userId, targetOrgId)
-            .first<{ organizationId: string; role: string }>()
-        : await db
-            .prepare(`SELECT organizationId, role FROM member WHERE userId = ? LIMIT 1`)
-            .bind(userId)
-            .first<{ organizationId: string; role: string }>();
-
-      if (!membership) {
-        return new Response("Forbidden: Not a member of selected organization", { status: 403 });
-      }
-      orgId = membership.organizationId;
-      role = membership.role === "admin" || membership.role === "owner" ? "admin" : "member";
-    } else if (legacyUser === "alice" || legacyUser === "bob" || legacyUser === "charlie") {
-      // Backward compatibility for legacy direct-POST tests
-      if (legacyUser === "bob") {
-        userId = "usr_bob";
-        orgId = "org_acme";
-        email = "bob@acme.com";
-        name = "Bob Sales";
-        role = "member";
-      } else if (legacyUser === "charlie") {
-        userId = "usr_charlie";
-        orgId = "org_beta";
-        email = "charlie@beta.com";
-        name = "Charlie Beta";
-        role = "admin";
-      } else {
-        userId = "usr_alice";
-        orgId = "org_acme";
-        email = "alice@acme.com";
-        name = "Alice Admin";
-        role = "admin";
-      }
-    } else {
-      return new Response("Unauthorized: Please sign in first", { status: 401 });
+    if (!session) {
+      return new Response("Unauthorized: Please sign in first", { status: 401, headers: corsHeaders });
     }
+
+    userId = session.userId;
+    email = session.email;
+    name = session.name;
+
+    const targetOrgId = requestedOrgId || session.activeOrganizationId || "";
+    const membership = targetOrgId
+      ? await db
+          .prepare(`SELECT organizationId, role FROM member WHERE userId = ? AND organizationId = ?`)
+          .bind(userId, targetOrgId)
+          .first<{ organizationId: string; role: string }>()
+      : await db
+          .prepare(`SELECT organizationId, role FROM member WHERE userId = ? LIMIT 1`)
+          .bind(userId)
+          .first<{ organizationId: string; role: string }>();
+
+    if (!membership) {
+      return new Response("Forbidden: Not a member of selected organization", { status: 403, headers: corsHeaders });
+    }
+    orgId = membership.organizationId;
+    role = membership.role === "admin" || membership.role === "owner" ? "admin" : "member";
 
     const authCode = `code_${crypto.randomUUID()}`;
     await db
@@ -1093,6 +1052,7 @@ export async function handleOAuthRoutes(
       let code = "";
       let grantType = "authorization_code";
       let refreshTokenParam = "";
+      let codeVerifier = "";
       const contentType = request.headers.get("content-type") || "";
       const bodyText = await request.text();
 
@@ -1101,42 +1061,69 @@ export async function handleOAuthRoutes(
         code = params.get("code") || url.searchParams.get("code") || "";
         grantType = params.get("grant_type") || url.searchParams.get("grant_type") || "authorization_code";
         refreshTokenParam = params.get("refresh_token") || url.searchParams.get("refresh_token") || "";
+        codeVerifier = params.get("code_verifier") || url.searchParams.get("code_verifier") || "";
       } else {
         try {
           const json = JSON.parse(bodyText);
           code = json.code || url.searchParams.get("code") || "";
           grantType = json.grant_type || url.searchParams.get("grant_type") || "authorization_code";
           refreshTokenParam = json.refresh_token || url.searchParams.get("refresh_token") || "";
+          codeVerifier = json.code_verifier || url.searchParams.get("code_verifier") || "";
         } catch {
           const params = new URLSearchParams(bodyText);
           code = params.get("code") || url.searchParams.get("code") || "";
           grantType = params.get("grant_type") || url.searchParams.get("grant_type") || "authorization_code";
           refreshTokenParam = params.get("refresh_token") || url.searchParams.get("refresh_token") || "";
+          codeVerifier = params.get("code_verifier") || url.searchParams.get("code_verifier") || "";
         }
       }
 
       if (grantType === "refresh_token" || (!code && refreshTokenParam)) {
-        let userId = "usr_alice";
-        let orgId = "org_acme";
-        let email = "alice@acme.com";
-        let name = "Alice Admin";
-        if (refreshTokenParam) {
-          const stored = await db
-            .prepare(`SELECT value FROM verification WHERE identifier = ?`)
-            .bind(refreshTokenParam)
-            .first<{ value: string }>();
-          if (stored) {
-            try {
-              const parsed = JSON.parse(stored.value);
-              userId = parsed.userId || userId;
-              orgId = parsed.orgId || orgId;
-              email = parsed.email || email;
-              name = parsed.name || name;
-            } catch {}
-          }
+        if (!refreshTokenParam) {
+          return new Response(
+            JSON.stringify({ error: "invalid_request", error_description: "refresh_token is required" }),
+            { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+          );
         }
+        const stored = await db
+          .prepare(`SELECT value, expiresAt FROM verification WHERE identifier = ?`)
+          .bind(refreshTokenParam)
+          .first<{ value: string; expiresAt: number }>();
+
+        if (!stored || stored.expiresAt < Date.now()) {
+          return new Response(
+            JSON.stringify({ error: "invalid_grant", error_description: "Invalid or expired refresh_token" }),
+            { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+          );
+        }
+
+        const parsed = JSON.parse(stored.value) as { userId?: string; orgId?: string; email?: string; name?: string; role?: "admin" | "member"; scope?: string };
+        if (!parsed.userId || !parsed.orgId) {
+          return new Response(
+            JSON.stringify({ error: "invalid_grant", error_description: "Malformed refresh_token payload" }),
+            { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+          );
+        }
+
+        await db.prepare(`DELETE FROM verification WHERE identifier = ?`).bind(refreshTokenParam).run();
+
+        const resolvedScope =
+          parsed.scope ||
+          (parsed.role === "admin"
+            ? "openid profile email mcp:read mcp:write mcp:admin offline_access"
+            : "openid profile email mcp:read mcp:write offline_access");
+
         const accessToken = await createAccessToken(
-          { userId, orgId, email, name, iss: origin, aud: `${origin}/mcp`, scope: "openid profile email mcp:all mcp:read mcp:write mcp:admin offline_access" },
+          {
+            userId: parsed.userId,
+            orgId: parsed.orgId,
+            email: parsed.email || "",
+            name: parsed.name || "",
+            role: parsed.role,
+            iss: origin,
+            aud: `${origin}/mcp`,
+            scope: resolvedScope,
+          },
           secret
         );
         const newRefreshToken = `ref_${crypto.randomUUID()}`;
@@ -1147,7 +1134,7 @@ export async function handleOAuthRoutes(
           .bind(
             `ver_${crypto.randomUUID()}`,
             newRefreshToken,
-            JSON.stringify({ userId, orgId, email, name }),
+            JSON.stringify({ userId: parsed.userId, orgId: parsed.orgId, email: parsed.email, name: parsed.name, role: parsed.role, scope: resolvedScope }),
             Date.now() + 30 * 86400000,
             Date.now(),
             Date.now()
@@ -1160,10 +1147,17 @@ export async function handleOAuthRoutes(
             refresh_token: newRefreshToken,
             token_type: "Bearer",
             expires_in: 86400,
-            scope: "openid profile email mcp:all offline_access",
+            scope: resolvedScope,
           }),
           { headers: { ...corsHeaders, "Content-Type": "application/json" } }
         );
+      }
+
+      if (!code) {
+        return new Response(JSON.stringify({ error: "invalid_request", error_description: "code is required" }), {
+          status: 400,
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
       }
 
       const row = await db
@@ -1179,7 +1173,19 @@ export async function handleOAuthRoutes(
       }
 
       const data = JSON.parse(row.value);
+      if (data.codeChallenge && !(await verifyPkceS256(codeVerifier, String(data.codeChallenge)))) {
+        return new Response(
+          JSON.stringify({ error: "invalid_grant", error_description: "PKCE code_verifier verification failed" }),
+          { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+        );
+      }
+
       await db.prepare(`DELETE FROM verification WHERE identifier = ?`).bind(code).run();
+
+      const grantedScope =
+        data.role === "admin"
+          ? "openid profile email mcp:read mcp:write mcp:admin offline_access"
+          : "openid profile email mcp:read mcp:write offline_access";
 
       const accessToken = await createAccessToken(
         {
@@ -1190,7 +1196,7 @@ export async function handleOAuthRoutes(
           role: data.role,
           iss: origin,
           aud: `${origin}/mcp`,
-          scope: data.scope || "openid profile email mcp:all mcp:read mcp:write mcp:admin offline_access",
+          scope: grantedScope,
         },
         secret
       );
@@ -1202,7 +1208,7 @@ export async function handleOAuthRoutes(
         .bind(
           `ver_${crypto.randomUUID()}`,
           refreshToken,
-          JSON.stringify({ userId: data.userId, orgId: data.orgId, email: data.email, name: data.name }),
+          JSON.stringify({ userId: data.userId, orgId: data.orgId, email: data.email, name: data.name, role: data.role, scope: grantedScope }),
           Date.now() + 30 * 86400000,
           Date.now(),
           Date.now()
@@ -1215,7 +1221,7 @@ export async function handleOAuthRoutes(
           refresh_token: refreshToken,
           token_type: "Bearer",
           expires_in: 86400,
-          scope: "openid profile email mcp:all offline_access",
+          scope: grantedScope,
         }),
         { headers: { ...corsHeaders, "Content-Type": "application/json" } }
       );

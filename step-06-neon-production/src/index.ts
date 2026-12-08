@@ -79,7 +79,6 @@ export async function forTenant<T>(
   return await fn(sql);
 }
 
-const DEFAULT_SECRET = "learn-mcp-bootcamp-secret-key-32-chars-long!!";
 
 /**
  * Creates an McpServer instance with production Neon PostgreSQL tools
@@ -655,7 +654,7 @@ const mcpHandler = createMcpHandler(createServer as any, {
 export default {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(request.url);
-    const secret = env.BETTER_AUTH_SECRET || DEFAULT_SECRET;
+    const secret = env.BETTER_AUTH_SECRET || "";
     const origin = url.origin;
 
     // CORS headers

@@ -13,3 +13,7 @@ https://learn-mcp-step-13.mahadkhan.workers.dev/mcp
 - **Tools:** `start_sales_report`, `get_report_status`, `approve_report`.
 - **Neon Migration:** `0014_sales_reports.sql` (`reports` table with `FORCE ROW LEVEL SECURITY` and `mcp_connector` grants).
 
+## Reflection
+- **What I learned:** How Cloudflare Workflows persist step progress, retries, and approval waits across minutes or hours.
+- **What was hard and how I got past it:** Passing only a minimal TenantEnvelope into workflows and re-verifying admin rights before publishing; solved by re-checking D1 before the final write.
+- **What I will learn next on my own:** Exposing Workflows through the standard MCP Tasks extension.

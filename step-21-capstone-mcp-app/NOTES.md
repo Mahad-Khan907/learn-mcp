@@ -49,8 +49,11 @@ flowchart LR
 3. **1:45–2:30 (Security & Semantic Search):** Show `bob@acme.com` getting `403` on `approve_purchase_order`, `alice@acme.com` approving with `APPROVE` confirmation, and `search_supplier_terms` citing `Apex Industrial Sensors (Section 2, Line 14)`.
 4. **2:30–3:00 (Queue CSV Import):** Run `bulk_import_stock` and check `get_import_status` completing asynchronously.
 
-### 25-Prompt Evaluation Summary
-- Ran all 25 prompts in `evals/prompts.json` via `npm run evals` (25/25 tool & widget intent matches passed) and verified live in Claude & ChatGPT (`claude.png`, `chatgpt.png`).
+### 25-Prompt Evaluation Summary (Honest Status)
+- **Static Tool & Widget Contract Check (`npm run evals`):** `25/25` prompt targets match registered tools and `ui://` widget URIs in `src/index.ts` (static contract check only; does not call an LLM).
+- **Manual Client Pass (`claude.ai` & ChatGPT):** Verified core flows (`InventoryKpi`, `StockTable`, `ReorderForm`, `PoCard` for `PO-1001`, `list_stock`, `get_inventory_kpis`, `open_reorder_form`, `get_purchase_order`) with screenshots saved as `claude.png` and `chatgpt.png`.
+- **Automated LLM Connector Evals & Claude Desktop Pass:** `NOT RUN` (`PENDING` Anthropic API key for automated connector evals and Claude Desktop manual pass).
+- **Staging Environment:** `https://learn-mcp-step-21-staging.mahadkhan.workers.dev/mcp` (deployed with dedicated `learn-mcp-step-21-staging-auth` D1, `SETTINGS_KV_STEP_21_STAGING`, and Hyperdrive `learn-mcp-step-21-hd`).
 
 ### Deferred Videos
 - **Project Defence Video (<= 10 min):** https://youtu.be/eF7lNnAqNZA?si=GzTXszRp4DaiS1DZ

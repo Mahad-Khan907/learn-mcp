@@ -3,7 +3,6 @@
   "name": "learn-mcp-step-21",
   "main": "src/index.ts",
   "compatibility_date": "2026-12-05",
-  "compatibility_flags": ["nodejs_compat"],
   "observability": {
     "enabled": true,
     "head_sampling_rate": 1,
@@ -23,8 +22,14 @@
   "d1_databases": [
     {
       "binding": "DB",
-      "database_name": "learn-mcp-auth",
-      "database_id": "97603bf4-d3b6-4aa2-8a3c-c2b73480a674"
+      "database_name": "learn-mcp-step-21-auth",
+      "database_id": "7ce4c54d-f063-4253-931f-35b076ade442"
+    }
+  ],
+  "hyperdrive": [
+    {
+      "binding": "HYPERDRIVE",
+      "id": "787e518f7eac4fa9b9616581dfa432a6"
     }
   ],
   "kv_namespaces": [
@@ -73,14 +78,20 @@
       "d1_databases": [
         {
           "binding": "DB",
-          "database_name": "learn-mcp-auth",
-          "database_id": "97603bf4-d3b6-4aa2-8a3c-c2b73480a674"
+          "database_name": "learn-mcp-step-21-staging-auth",
+          "database_id": "b4257834-034e-4f71-8559-572574cbee7a"
+        }
+      ],
+      "hyperdrive": [
+        {
+          "binding": "HYPERDRIVE",
+          "id": "787e518f7eac4fa9b9616581dfa432a6"
         }
       ],
       "kv_namespaces": [
         {
           "binding": "SETTINGS_KV",
-          "id": "9dbbb99f22924524af9a5f6c64f89b52"
+          "id": "14e0f656d66443d3911750a0dfc3e19f"
         }
       ],
       "durable_objects": {

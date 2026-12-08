@@ -25,3 +25,7 @@ https://learn-mcp-step-15.mahadkhan.workers.dev/mcp
 ### Milestone Defence Video
 - <PENDING_DEFENCE_VIDEO_URL>
 
+## Reflection
+- **What I learned:** Using a transactional event_outbox table inside the same Neon transaction as order creation so events are never lost or orphaned.
+- **What was hard and how I got past it:** Preventing duplicate event deliveries and SSRF on user-supplied webhook URLs; solved with UserState DO deduplication and validateWebhookUrl.
+- **What I will learn next on my own:** Hardening the entire server against token, scope, confirmation, and injection attacks.

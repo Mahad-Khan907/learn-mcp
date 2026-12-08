@@ -130,3 +130,7 @@ Vitest test suite (`test/index.spec.ts`) passed 9 out of 9 tests with exit code 
 - Identical recoverable validation error when customer does not exist.
 - Cross-tenant isolation verification (Tenant `org_beta` sees 0 orders belonging to Tenant `org_acme`).
 
+## Reflection
+- **What I learned:** Why FORCE ROW LEVEL SECURITY with a NOBYPASSRLS role guarantees tenant isolation even if a query omits a WHERE clause.
+- **What was hard and how I got past it:** Keeping tenant context scoped strictly to a single transaction using set_config(..., true); solved via one shared withTenantDb helper.
+- **What I will learn next on my own:** Routing between shared RLS tables and dedicated enterprise databases.

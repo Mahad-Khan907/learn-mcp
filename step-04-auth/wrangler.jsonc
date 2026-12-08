@@ -3,7 +3,6 @@
   "name": "learn-mcp-step-04",
   "main": "src/index.ts",
   "compatibility_date": "2026-11-27",
-  "compatibility_flags": ["nodejs_compat"],
   "kv_namespaces": [
     {
       "binding": "NOTES",

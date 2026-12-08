@@ -105,4 +105,7 @@ Open `http://localhost:5173` in your browser:
 - Switch to the **Prompts** tab: Click **List Prompts**, select `summarize_notes`, and test with `tag: "pricing"`.
 - Switch to the **Tools** tab: Test `create_note`, `list_notes`, and `delete_note`.
 
-
+## Reflection
+- **What I learned:** How MCP resources expose read-only reference context and prompts provide reusable user entry points.
+- **What was hard and how I got past it:** Distinguishing when data belongs in a browsable resource vs a parameterized tool call; solved by keeping static docs as resources and queries as tools.
+- **What I will learn next on my own:** Adding multi-tenant authentication with Better Auth and Cloudflare D1.

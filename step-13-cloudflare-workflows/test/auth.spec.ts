@@ -222,7 +222,7 @@ describe("D1-backed Sign Up, Sign In, Session Caching & OAuth Flow", () => {
     const env = createEnv(db);
     const ctx = { waitUntil: () => {}, passThroughOnException: () => {} } as any;
 
-    const verifier = "test_pkce_verifier_1234567890_abcdefg";
+    const verifier = "test_pkce_verifier_1234567890_abcdefghijklmno";
     const challenge = await sha256B64Url(verifier);
     const authParams = new URLSearchParams({
       client_id: "claude-desktop",

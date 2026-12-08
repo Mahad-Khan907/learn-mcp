@@ -7,3 +7,8 @@ https://learn-mcp-step-20.mahadkhan.workers.dev/mcp
 
 ## Milestone 4 Defence Video (Deferred)
 - *Status:* Deferred until final video recording pass (`[VIDEO_URL_PENDING]`).
+
+## Reflection
+- **What I learned:** Separating server-enforced monthly quotas in a company-scoped `OrgBilling` DO from external Stripe Checkout and signed webhook verification keeps billing safe from chat manipulation.
+- **What was hard and how I got past it:** Fixing RLS policy GUC mismatches (`app.tenant_id`) and migrating the Worker to Hyperdrive with the least-privilege `mcp_connector` role; solved via migration `0019` and dedicated Hyperdrive config.
+- **What I will learn next on my own:** Applying all core architecture, security, and product judgment to the Step 21 Stockroom Inventory capstone.

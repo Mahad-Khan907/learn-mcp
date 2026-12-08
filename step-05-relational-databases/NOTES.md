@@ -118,3 +118,7 @@ erDiagram
     }
 ```
 
+## Reflection
+- **What I learned:** Designing a 3NF relational schema in Neon Postgres so customer, product, and order facts never duplicate.
+- **What was hard and how I got past it:** Writing clean parameterized SQL queries without leaking raw database errors; solved by centralizing query helpers and error sanitization.
+- **What I will learn next on my own:** Enforcing database-level row isolation with PostgreSQL Row-Level Security.

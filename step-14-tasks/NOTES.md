@@ -11,3 +11,7 @@ https://learn-mcp-step-14.mahadkhan.workers.dev/mcp
 - **Fallback Tools (for clients without Tasks support yet per the MCP client matrix):** `start_sales_report`, `get_report_status`, and `approve_report` remain available, all wired with the `TaskStatus` widget (`ui://widgets/task-status.html`).
 - **Neon Database (`learn-mcp-db-2`, `step-14` branch):** Applied all migrations `0001` through `0015_report_tasks.sql` (`FORCE ROW LEVEL SECURITY` + `mcp_connector` grants) and seeded `org_acme` / `org_beta` data and embeddings.
 
+## Reflection
+- **What I learned:** Wrapping long-running Workflows behind the MCP Tasks protocol (tasks/get, tasks/cancel, tasks/update) with a plain-tool fallback.
+- **What was hard and how I got past it:** Supporting clients that do not yet implement MCP Tasks natively; solved by keeping start_sales_report and get_report_status alongside Task support.
+- **What I will learn next on my own:** Emitting transactional business events via an outbox table.

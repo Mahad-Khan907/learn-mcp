@@ -67,7 +67,6 @@ export interface RequestStore {
   scopes: string[];
 }
 
-const DEFAULT_SECRET = "dev-only-secret-change-in-production";
 const requestStorage = new AsyncLocalStorage<RequestStore>();
 
 function getStore(): RequestStore {
@@ -972,28 +971,10 @@ export function createInventoryServer() {
         const access = enforceToolAccess(store.tenant, store.scopes, ["mcp:read"]);
         if (!access.ok) return { content: [{ type: "text" as const, text: access.error }], isError: true };
 
-        // Ensure supplier_docs embeddings match active embedder (bge-m3 in prod, deterministic in test)
-        if (store.env.AI && store.env.USE_TEST_EMBEDDER !== "true" && store.env.SETTINGS_KV) {
-          const kvKey = `org:${store.tenant.orgId}:bge_m3_docs_ready_v1`;
-          const ready = await store.env.SETTINGS_KV.get(kvKey);
-          if (!ready) {
-            await withTenantDb(store.env, store.tenant, async (sql) => {
-              const docs = (await sql`
-                SELECT doc_id, source_title, content FROM supplier_docs WHERE org_id = ${store.tenant.orgId};
-              `) as Array<{ doc_id: string; source_title: string; content: string }>;
-              for (const d of docs) {
-                const v = await embed(`${d.source_title} ${d.content}`, store.env);
-                await sql`
-                  UPDATE supplier_docs SET embedding = ${toPgVector(v)}::vector
-                  WHERE org_id = ${store.tenant.orgId} AND doc_id = ${d.doc_id};
-                `;
-              }
-            });
-            await store.env.SETTINGS_KV.put(kvKey, "1");
-          }
-        }
-
-        const queryVec = await embed(query, store.env);
+        const queryVec = await embed(query, {
+          ...store.env,
+          USE_TEST_EMBEDDER: store.env.USE_TEST_EMBEDDER ?? (store.env.AI ? "false" : "true"),
+        });
         const pgVec = toPgVector(queryVec);
         const SIMILARITY_THRESHOLD = 0.42;
 
@@ -1085,7 +1066,7 @@ export default {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(request.url);
     const origin = url.origin;
-    const secret = env.BETTER_AUTH_SECRET || DEFAULT_SECRET;
+    const secret = env.BETTER_AUTH_SECRET || "";
 
     const corsHeaders = {
       "Access-Control-Allow-Origin": "*",
@@ -1095,6 +1076,15 @@ export default {
     };
 
     if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: corsHeaders });
+
+    if (!secret || secret.length < 16) {
+      if (url.pathname !== "/") {
+        return new Response(JSON.stringify({ error: "server_misconfigured", error_description: "BETTER_AUTH_SECRET is required" }), {
+          status: 500,
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+    }
 
     const authRes = await handleOAuthRoutes(request, env.DB, secret, origin, corsHeaders, {
       stepLabel: "Step 21 · Stockroom Inventory Capstone",

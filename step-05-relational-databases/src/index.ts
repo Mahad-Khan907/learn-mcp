@@ -35,7 +35,6 @@ export interface RequestStore {
 // Request-scoped storage providing env and verified tenant auth to tool handlers
 export const requestStorage = new AsyncLocalStorage<RequestStore>();
 
-const DEFAULT_SECRET = "learn-mcp-bootcamp-secret-key-32-chars-long!!";
 
 /**
  * Creates an McpServer instance with Relational Database tools backed by Neon Postgres.
@@ -585,7 +584,7 @@ const mcpHandler = createMcpHandler(createServer as any);
 export default {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(request.url);
-    const secret = env.BETTER_AUTH_SECRET || DEFAULT_SECRET;
+    const secret = env.BETTER_AUTH_SECRET || "";
     const origin = url.origin;
 
     const corsHeaders: Record<string, string> = {

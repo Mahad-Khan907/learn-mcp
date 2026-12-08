@@ -15,8 +15,6 @@ export interface RejectedTokenResult {
   error_description: string;
 }
 
-const DEFAULT_REQUEST_STATE_SECRET = "learn-mcp-step-16-request-state-secret-32-chars!!";
-
 function base64UrlDecode(str: string): Uint8Array<ArrayBuffer> {
   let padded = str.replace(/-/g, "+").replace(/_/g, "/");
   while (padded.length % 4) padded += "=";
@@ -155,8 +153,11 @@ export function enforceToolAccess(
 }
 
 function getStateSecret(env: { REQUEST_STATE_SECRET?: string; BETTER_AUTH_SECRET?: string }): string {
-  const raw = env.REQUEST_STATE_SECRET || env.BETTER_AUTH_SECRET || DEFAULT_REQUEST_STATE_SECRET;
-  return raw.length >= 32 ? raw : raw.padEnd(32, "!");
+  const raw = env.REQUEST_STATE_SECRET || env.BETTER_AUTH_SECRET;
+  if (!raw || raw.length < 16) {
+    throw new Error("REQUEST_STATE_SECRET or BETTER_AUTH_SECRET is required");
+  }
+  return raw;
 }
 
 export async function hashCanonicalArgs(args: Record<string, unknown>): Promise<string> {

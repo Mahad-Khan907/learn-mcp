@@ -69,4 +69,7 @@ Deployed to Cloudflare Workers as `learn-mcp-step-01`.
 3. Test Prompt in chat:
    > "Use @Stockroom greet tool to greet Mahad."
 
-
+## Reflection
+- **What I learned:** How Cloudflare Workers host a stateless Streamable HTTP MCP endpoint at /mcp using createMcpHandler.
+- **What was hard and how I got past it:** Getting the exact MCP Inspector and OAuth-less headers working cleanly on first deploy; solved by verifying CORS and Streamable HTTP headers.
+- **What I will learn next on my own:** How to design Zod-validated tools with clear annotations and recoverable errors.

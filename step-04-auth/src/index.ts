@@ -45,7 +45,6 @@ export interface Note {
 // Request-scoped storage providing env and verified tenant auth to tool handlers
 export const requestStorage = new AsyncLocalStorage<RequestStore>();
 
-const DEFAULT_SECRET = "learn-mcp-bootcamp-secret-key-32-chars-long!!";
 
 /**
  * Creates an McpServer instance with full tenant-scoped tools, resources, and prompts.
@@ -247,7 +246,7 @@ function createServer() {
               createdAt: parsed.createdAt,
               updatedAt: parsed.updatedAt,
             });
-          } catch {}
+          } catch { }
         }
 
         return {
@@ -372,7 +371,7 @@ function createServer() {
         // Notify connected clients that resource list has changed
         try {
           server.sendResourceListChanged();
-        } catch {}
+        } catch { }
 
         return {
           content: [
@@ -430,7 +429,7 @@ function createServer() {
 
         try {
           server.sendResourceListChanged();
-        } catch {}
+        } catch { }
 
         return {
           content: [
@@ -571,7 +570,7 @@ async function ensureSeedData(db: D1Database) {
 export default {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(request.url);
-    const secret = env.BETTER_AUTH_SECRET || DEFAULT_SECRET;
+    const secret = env.BETTER_AUTH_SECRET || "";
     const origin = url.origin;
 
     // Log every incoming request to http_log table in D1
@@ -582,7 +581,7 @@ export default {
         try {
           const clone = request.clone();
           bodySnippet = (await clone.text()).slice(0, 500);
-        } catch {}
+        } catch { }
       }
       ctx?.waitUntil?.(
         env.DB.prepare(
@@ -591,7 +590,7 @@ export default {
           .bind(crypto.randomUUID(), request.method, url.pathname + url.search, JSON.stringify(headersObj), bodySnippet, 0, Date.now())
           .run()
       );
-    } catch {}
+    } catch { }
 
     // CORS headers
     const corsHeaders: Record<string, string> = {
@@ -771,7 +770,7 @@ export default {
               },
             });
           }
-        } catch {}
+        } catch { }
       }
 
       // Unconditionally normalize Accept header so @modelcontextprotocol/sdk never returns 406
@@ -802,7 +801,7 @@ export default {
               reqHeaders.set("mcp-name", targetName);
             }
           }
-        } catch {}
+        } catch { }
       }
 
       const mcpRequest = new Request(request, {

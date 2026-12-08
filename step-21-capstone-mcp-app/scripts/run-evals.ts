@@ -34,9 +34,11 @@ function main() {
 
   let passed = 0;
   const rows: string[] = [
-    "# Step 21 — 25-Prompt Evaluation Results",
+    "# Step 21 — Evaluation & Contract Verification Results",
     "",
-    "| ID | Role | Expected Tool | Expected Screen | Status |",
+    "> **Note:** This script performs a static contract check verifying that every prompt's `expected_tool` and `expected_screen` exist in `src/index.ts`. Live LLM connector evals require `ANTHROPIC_API_KEY` (`NOT RUN` here). See `NOTES.md` for manual pass observations in `claude.ai` and ChatGPT.",
+    "",
+    "| ID | Role | Expected Tool | Expected Screen | Static Contract |",
     "|---|---|---|---|---|",
   ];
 
@@ -45,10 +47,10 @@ function main() {
     const screenMatches = TOOL_SCREEN_MAP[p.expected_tool] === p.expected_screen;
     const ok = toolRegistered && screenMatches;
     if (ok) passed += 1;
-    rows.push(`| ${p.id} | ${p.role} | \`${p.expected_tool}\` | ${p.expected_screen ? `\`${p.expected_screen}\`` : "text/JSON"} | ${ok ? "PASS" : "FAIL"} |`);
+    rows.push(`| ${p.id} | ${p.role} | \`${p.expected_tool}\` | ${p.expected_screen ? `\`${p.expected_screen}\`` : "text/JSON"} | ${ok ? "REGISTERED" : "MISSING"} |`);
   }
 
-  rows.push("", `**Total:** ${passed}/${prompts.length} passed.`);
+  rows.push("", `**Static Contract Check:** ${passed}/${prompts.length} tool/screen contracts registered. **Automated LLM Connector Run:** NOT RUN (no API key).`);
   fs.writeFileSync(path.resolve("evals/RESULTS.md"), rows.join("\n") + "\n", "utf8");
   console.log(`Evals: ${passed}/${prompts.length} prompts verified.`);
   if (passed !== prompts.length) {

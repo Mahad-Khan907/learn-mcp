@@ -9,3 +9,7 @@ https://learn-mcp-step-11.mahadkhan.workers.dev/mcp
 - **24-Hour Alarm Cleanup:** `UserState.alarm()` clears stale drafts untouched for 24 hours.
 - **Auth:** Better Auth D1 schema (`learn-mcp-auth`) with Sign Up, Sign In, `HttpOnly` session caching, personal organization auto-provisioning, and RFC 7591 OAuth DCR.
 
+## Reflection
+- **What I learned:** When to choose Durable Objects over KV for strongly consistent per-user state like multi-message drafts and rate limits.
+- **What was hard and how I got past it:** Naming Durable Object instances strictly from verified tenant+user IDs (org:<orgId>:user:<userId>) rather than tool inputs; solved via tenantObjectName.
+- **What I will learn next on my own:** Offloading slow bulk imports to Cloudflare Queues.

@@ -64,4 +64,7 @@ Deployed to Cloudflare Workers as `learn-mcp-step-02` with KV namespace binding:
 - **KV Namespace ID:** `fea96b7d89b045fa941e93ef09862500`
 - **Compatibility Date:** `2026-11-27` (with native Node.js compatibility)
 
-
+## Reflection
+- **What I learned:** Why tool names, descriptions, and strict Zod 4 schemas act as the primary prompt for the model.
+- **What was hard and how I got past it:** Avoiding ambiguous parameter shapes that caused the model to pass invalid IDs; solved by adding tight enums and descriptive error messages.
+- **What I will learn next on my own:** How MCP resources and prompts complement tools.

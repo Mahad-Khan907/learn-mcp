@@ -275,7 +275,6 @@ export async function forTenant<T>(
   return withTenantDb(store.env, store.tenant, fn, connectionStringOverride);
 }
 
-const DEFAULT_SECRET = "learn-mcp-bootcamp-secret-key-32-chars-long!!";
 
 async function getCryptoKey(secret: string): Promise<CryptoKey> {
   const enc = new TextEncoder();
@@ -1566,7 +1565,7 @@ export default {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(request.url);
     const origin = url.origin;
-    const secret = env.BETTER_AUTH_SECRET || DEFAULT_SECRET;
+    const secret = env.BETTER_AUTH_SECRET || "";
 
     const corsHeaders = {
       "Access-Control-Allow-Origin": "*",

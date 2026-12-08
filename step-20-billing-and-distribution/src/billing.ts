@@ -28,7 +28,6 @@ export interface BillingEnv extends TenantEnv {
   CHATGPT_LISTING_MODE?: string;
 }
 
-const DEFAULT_WEBHOOK_SECRET = "whsec_test_default_billing_secret_32_chars";
 
 export function isCommercePolicyRestricted(env: BillingEnv, request?: Request): boolean {
   if (env.CHATGPT_LISTING_MODE === "true") return true;
@@ -296,7 +295,8 @@ export async function processStripeWebhookEvent(
   rawBody: string,
   sigHeader: string | null
 ): Promise<{ status: number; body: Record<string, unknown> }> {
-  const webhookSecret = env.STRIPE_WEBHOOK_SECRET || DEFAULT_WEBHOOK_SECRET;
+  const webhookSecret = env.STRIPE_WEBHOOK_SECRET;
+  if (!webhookSecret) return { status: 500, body: { error: "STRIPE_WEBHOOK_SECRET is not configured" } };
   const valid = await verifyStripeWebhookSignature(rawBody, sigHeader, webhookSecret);
   if (!valid) {
     return { status: 400, body: { error: "Invalid Stripe-Signature" } };
@@ -520,7 +520,8 @@ export async function handleBillingRoutes(
       created: Math.floor(Date.now() / 1000),
       data: { object: { id: sessionId, status: "complete" } },
     });
-    const webhookSecret = env.STRIPE_WEBHOOK_SECRET || DEFAULT_WEBHOOK_SECRET;
+    const webhookSecret = env.STRIPE_WEBHOOK_SECRET;
+    if (!webhookSecret) return new Response("STRIPE_WEBHOOK_SECRET is not configured", { status: 500, headers: corsHeaders });
     const sig = await signStripeWebhookPayload(payload, webhookSecret);
     const res = await processStripeWebhookEvent(env, payload, sig);
     return new Response(

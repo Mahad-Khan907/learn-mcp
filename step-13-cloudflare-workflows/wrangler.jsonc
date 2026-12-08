@@ -3,7 +3,6 @@
   "name": "learn-mcp-step-13",
   "main": "src/index.ts",
   "compatibility_date": "2026-12-03",
-  "compatibility_flags": ["nodejs_compat"],
   "ai": {
     "binding": "AI"
   },
